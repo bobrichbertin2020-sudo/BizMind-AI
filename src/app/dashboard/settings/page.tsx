@@ -1,0 +1,182 @@
+"use client";
+
+import { useState, useEffect } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import { toast } from "sonner";
+import { Loader2, User, Shield, Bell } from "lucide-react";
+import { createClient } from "@/lib/supabase/client";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Separator } from "@/components/ui/separator";
+import { getInitials } from "@/lib/utils";
+import { authCallbackUrl, friendlyAuthError } from "@/lib/auth/email-links";
+import type { Profile } from "@/types/database";
+import type { Database } from "@/types/database";
+
+const profileSchema = z.object({
+  fullName: z.string().min(2, "Name must be at least 2 characters"),
+  phone: z.string().optional(),
+  bio: z.string().max(300, "Bio must be under 300 characters").optional(),
+});
+
+export default function SettingsPage() {
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [email, setEmail] = useState("");
+  const [sendingReset, setSendingReset] = useState(false);
+
+  const { register, handleSubmit, reset, formState: { errors, isSubmitting, isDirty } } = useForm<z.infer<typeof profileSchema>>({
+    resolver: zodResolver(profileSchema),
+  });
+
+  useEffect(() => {
+    const supabase = createClient();
+    supabase.auth.getUser().then(({ data: { user } }) => {
+      if (!user) return;
+      setEmail(user.email || "");
+      supabase.from("profiles").select("*").eq("id", user.id).single().then(({ data }) => {
+        if (data) {
+          const p = data as Profile;
+          setProfile(p);
+          reset({ fullName: p.full_name || "", phone: p.phone || "", bio: p.bio || "" });
+        }
+      });
+    });
+  }, [reset]);
+
+  const onSaveProfile = handleSubmit(async (values) => {
+    const supabase = createClient();
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return;
+
+    const { error } = await supabase.from("profiles").update({
+      full_name: values.fullName,
+      phone: values.phone || null,
+      bio: values.bio || null,
+      updated_at: new Date().toISOString(),
+    } as Database["public"]["Tables"]["profiles"]["Update"]).eq("id", user.id);
+
+    if (error) { toast.error("Failed to save: " + error.message); return; }
+    reset(values); // saved values become the new baseline for Cancel
+    toast.success("Profile updated!");
+  });
+
+  return (
+    <div className="max-w-2xl space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight">Settings</h1>
+        <p className="text-muted-foreground text-sm mt-1">Manage your account and preferences.</p>
+      </div>
+
+      <Tabs defaultValue="profile">
+        <TabsList>
+          <TabsTrigger value="profile"><User className="h-4 w-4 mr-1.5" />Profile</TabsTrigger>
+          <TabsTrigger value="security"><Shield className="h-4 w-4 mr-1.5" />Security</TabsTrigger>
+          <TabsTrigger value="notifications"><Bell className="h-4 w-4 mr-1.5" />Notifications</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="profile" className="mt-4">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Profile Information</CardTitle>
+              <CardDescription>Update your personal details.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={onSaveProfile} className="space-y-4">
+                {/* Avatar */}
+                <div className="flex items-center gap-4">
+                  <Avatar className="h-16 w-16">
+                    <AvatarFallback className="bg-brand-100 text-brand-700 text-xl font-bold">
+                      {getInitials(profile?.full_name || "U")}
+                    </AvatarFallback>
+                  </Avatar>
+                  <div>
+                    <p className="text-sm font-medium">{profile?.full_name || "User"}</p>
+                    <p className="text-xs text-muted-foreground">{email}</p>
+                  </div>
+                </div>
+
+                <Separator />
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="fullName">Full name</Label>
+                  <Input id="fullName" {...register("fullName")} />
+                  {errors.fullName && <p className="text-xs text-destructive">{errors.fullName.message}</p>}
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="phone">Phone number</Label>
+                  <Input id="phone" type="tel" placeholder="+250 7XX XXX XXX" {...register("phone")} />
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="bio">Bio</Label>
+                  <Input id="bio" placeholder="Tell us about yourself..." {...register("bio")} />
+                  {errors.bio && <p className="text-xs text-destructive">{errors.bio.message}</p>}
+                </div>
+
+                <div className="flex gap-3">
+                  <Button type="button" variant="outline" disabled={isSubmitting || !isDirty} onClick={() => reset()}>
+                    Cancel
+                  </Button>
+                  <Button type="submit" disabled={isSubmitting || !isDirty}>
+                    {isSubmitting ? <><Loader2 className="h-4 w-4 animate-spin" /> Saving...</> : "Save Changes"}
+                  </Button>
+                </div>
+              </form>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="security" className="mt-4">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Security</CardTitle>
+              <CardDescription>Manage your password and account security.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div>
+                <p className="text-sm font-medium">Email address</p>
+                <p className="text-sm text-muted-foreground mt-1">{email}</p>
+              </div>
+              <Separator />
+              <div>
+                <p className="text-sm font-medium mb-2">Password</p>
+                <Button variant="outline" size="sm" disabled={sendingReset || !email} onClick={async () => {
+                  setSendingReset(true);
+                  const supabase = createClient();
+                  const { error } = await supabase.auth.resetPasswordForEmail(email, {
+                    redirectTo: authCallbackUrl("/auth/reset-password"),
+                  });
+                  setSendingReset(false);
+                  if (error) return void toast.error(friendlyAuthError(error));
+                  toast.success(`Password reset email sent to ${email}. Check your inbox and spam folder.`);
+                }}>
+                  {sendingReset && <Loader2 className="h-4 w-4 animate-spin" />}
+                  Send password reset email
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="notifications" className="mt-4">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Notification Preferences</CardTitle>
+              <CardDescription>Choose what notifications you receive.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <p className="text-sm text-muted-foreground">Notification settings coming soon.</p>
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}

@@ -1,0 +1,13 @@
+<div style="font-family:Arial,Helvetica,sans-serif;max-width:520px;margin:0 auto;padding:24px;color:#1f2937">
+  <h2 style="color:#059669;margin:0 0 16px">BizMind AI</h2>
+  <p>Hello,</p>
+  <p>Please confirm that you want to change your BizMind AI email from <strong>{{ .Email }}</strong>
+     to <strong>{{ .NewEmail }}</strong>.</p>
+  <p style="margin:28px 0">
+    <a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email_change&next=/dashboard/settings"
+       style="background:#059669;color:#ffffff;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:bold">
+      Confirm new email
+    </a>
+  </p>
+  <p style="color:#6b7280;font-size:13px">If you didn't ask for this, ignore this email and your address stays the same.</p>
+</div>

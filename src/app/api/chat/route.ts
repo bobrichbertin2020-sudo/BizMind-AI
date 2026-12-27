@@ -1,0 +1,149 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { createClient } from "@/lib/supabase/server";
+import { friendlyAiError, streamChat, type ChatMessage } from "@/lib/ai/llm";
+import { FALLBACK_ADVISOR_PROMPT, fillTemplate, getAiConfig } from "@/lib/ai/config";
+import { buildUserContext } from "@/lib/ai/context";
+import type { Json } from "@/types/database";
+
+export const runtime = "nodejs";
+export const maxDuration = 60;
+
+const bodySchema = z.object({
+  conversationId: z.string().uuid().nullish(),
+  message: z.string().trim().min(1, "Message is empty").max(4000, "Message is too long (max 4000 characters)"),
+  greeting: z.string().max(800).nullish(),
+  businessId: z.string().uuid().nullish(),
+  ideaId: z.string().uuid().nullish(),
+});
+
+const HISTORY_LIMIT = 40;
+
+export async function POST(request: Request) {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return NextResponse.json({ error: "Please sign in again" }, { status: 401 });
+
+  const { data: profile } = await supabase.from("profiles").select("full_name, is_suspended").eq("id", user.id).single();
+  if (!profile || profile.is_suspended) return NextResponse.json({ error: "Account unavailable" }, { status: 403 });
+
+  const parsed = bodySchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) {
+    return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid request" }, { status: 400 });
+  }
+  const { message, greeting } = parsed.data;
+  let { conversationId } = parsed.data;
+  let businessId = parsed.data.businessId ?? null;
+  let ideaId = parsed.data.ideaId ?? null;
+
+  // ---- conversation: create or load (RLS ensures it's the user's own) ----
+  if (!conversationId) {
+    const { data: conv, error } = await supabase.from("ai_conversations").insert({
+      user_id: user.id,
+      title: message.length > 60 ? `${message.slice(0, 57)}…` : message,
+      business_id: businessId,
+      idea_id: ideaId,
+    }).select("id").single();
+    if (error || !conv) return NextResponse.json({ error: error?.message ?? "Couldn't start chat" }, { status: 500 });
+    conversationId = conv.id;
+
+    if (greeting) {
+      await supabase.from("ai_messages").insert({
+        conversation_id: conversationId, role: "assistant", content: greeting, metadata: { kind: "greeting" },
+      });
+    }
+  } else {
+    const { data: conv } = await supabase.from("ai_conversations")
+      .select("id, business_id, idea_id").eq("id", conversationId).maybeSingle();
+    if (!conv) return NextResponse.json({ error: "Conversation not found" }, { status: 404 });
+    businessId = conv.business_id;
+    ideaId = conv.idea_id;
+  }
+
+  const { error: insertError } = await supabase.from("ai_messages").insert({
+    conversation_id: conversationId, role: "user", content: message,
+  });
+  if (insertError) return NextResponse.json({ error: insertError.message }, { status: 500 });
+
+  // ---- build the prompt ----
+  const [{ data: history }, config, context] = await Promise.all([
+    supabase.from("ai_messages").select("role, content")
+      .eq("conversation_id", conversationId).order("created_at", { ascending: false }).limit(HISTORY_LIMIT),
+    getAiConfig(supabase, "advisor_system"),
+    buildUserContext(supabase, user.id, { businessId, ideaId }),
+  ]);
+
+  const system = fillTemplate(config.promptContent ?? FALLBACK_ADVISOR_PROMPT, {
+    user_name: profile.full_name || "an entrepreneur",
+    context,
+  });
+  const messages: ChatMessage[] = [
+    { role: "system", content: system },
+    ...((history ?? []).reverse()
+      .filter((m) => m.role === "user" || m.role === "assistant")
+      .map((m) => ({ role: m.role as "user" | "assistant", content: m.content }))),
+  ];
+
+  // ---- stream to the browser; always save the reply, even if the user leaves ----
+  const encoder = new TextEncoder();
+  const convId = conversationId;
+  const startedAt = Date.now();
+
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      let full = "";
+      let clientGone = false;
+      let failed: string | null = null;
+      const send = (text: string) => {
+        if (clientGone) return;
+        try { controller.enqueue(encoder.encode(text)); } catch { clientGone = true; }
+      };
+
+      try {
+        for await (const delta of streamChat({
+          provider: config.provider,
+          model: config.modelId,
+          messages,
+          temperature: config.temperature,
+          maxTokens: config.maxTokens,
+          reasoningEffort: config.reasoningEffort,
+        })) {
+          full += delta;
+          send(delta);
+        }
+      } catch (e) {
+        failed = e instanceof Error ? e.message : "AI request failed";
+        console.error("[chat]", failed);
+        // Shown to the user, but not saved: it isn't advice and shouldn't become part of the AI's history
+        send(`${full ? "\n\n" : ""}⚠️ ${friendlyAiError(e)}`);
+      }
+
+      if (full.trim()) {
+        await supabase.from("ai_messages").insert({
+          conversation_id: convId,
+          role: "assistant",
+          content: full,
+          metadata: {
+            provider: config.provider,
+            model: config.modelId,
+            model_version_id: config.modelVersionId,
+            prompt_version_id: config.promptVersionId,
+            latency_ms: Date.now() - startedAt,
+            ...(failed ? { error: failed } : {}),
+          } as Json,
+        });
+      }
+      if (!clientGone) {
+        try { controller.close(); } catch {}
+      }
+    },
+  });
+
+  return new Response(stream, {
+    headers: {
+      "Content-Type": "text/plain; charset=utf-8",
+      "Cache-Control": "no-cache, no-transform",
+      "X-Conversation-Id": convId,
+    },
+  });
+}
