@@ -88,7 +88,7 @@ export default async function IdeaDetailPage({ params, searchParams }: {
               key={t.id}
               href={t.id === "overview" ? base : `${base}?tab=${t.id}`}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-sm px-3 py-2.5 sm:py-1.5 text-sm font-medium transition-all",
+                "inline-flex items-center gap-1.5 rounded-sm px-3 py-2.5 [@media(pointer:fine)]:py-1.5 text-sm font-medium transition-all",
                 tab === t.id ? "bg-background text-foreground shadow-sm" : "hover:text-foreground"
               )}
             >

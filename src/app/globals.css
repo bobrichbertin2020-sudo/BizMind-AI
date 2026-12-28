@@ -87,9 +87,9 @@
   }
 }
 
-/* ---------- Phones ---------- */
-@media (max-width: 639px) {
-  /* iPhones zoom into any text field under 16px; keep every field at 16px on phones */
+/* ---------- Phones and tablets (small screens or touch) ---------- */
+@media (max-width: 639px), (pointer: coarse) {
+  /* iPhones zoom into any text field under 16px; keep every field at 16px on touch screens */
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
   textarea,
   select {

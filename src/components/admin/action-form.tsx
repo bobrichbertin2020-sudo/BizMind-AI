@@ -61,7 +61,7 @@ export function NativeSelect(props: React.SelectHTMLAttributes<HTMLSelectElement
   const { className = "", ...rest } = props;
   return (
     <select
-      className={`h-10 sm:h-9 rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${className}`}
+      className={`h-10 [@media(pointer:fine)]:h-9 rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${className}`}
       {...rest}
     />
   );
