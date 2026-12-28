@@ -33,6 +33,10 @@ export function friendlyAuthError(error: AuthErrorLike): string {
       ? `For your security, please wait ${wait[1]} seconds before asking for another email.`
       : "Too many attempts. Please wait a minute and try again.";
   }
+  // The database refuses a second account for the same email (incl. Gmail dot/plus variants)
+  if (msg.includes("database error saving new user") || msg.includes("already has an account")) {
+    return "An account with this email already exists. Log in, or reset your password if you forgot it.";
+  }
   if (msg.includes("error sending") || code === "unexpected_failure") {
     return "We couldn't send the email right now. Please try again in a few minutes.";
   }
@@ -88,6 +92,8 @@ export const LINK_ERROR_MESSAGES: Record<string, string> = {
     "Please open the email link in the same browser where you signed up or asked for the email — or request a new link here.",
   link_invalid: "That email link isn't valid. Request a new one below.",
   auth_callback_failed: "We couldn't sign you in with that link. Request a new one below.",
+  account_exists: "An account with this email already exists. Log in with Google or with your password — or reset your password if you forgot it.",
+  no_account: "No BizMind account uses this email yet. Create one below — it only takes a minute.",
   oauth_failed: "Google sign-in didn't finish (it was cancelled or refused). Try again, or use your email and password.",
 };
 

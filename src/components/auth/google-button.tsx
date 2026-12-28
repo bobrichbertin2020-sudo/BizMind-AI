@@ -21,8 +21,13 @@ export function GoogleIcon({ className = "h-4 w-4" }: { className?: string }) {
   );
 }
 
-/** Sends the user to Google; they come back through /auth/callback already signed in. */
-export function GoogleButton({ next = "/auth/continue", label = "Continue with Google" }: { next?: string; label?: string }) {
+/**
+ * Sends the user to Google; they come back through /auth/callback.
+ * mode "signup" (Get started free) creates new accounts only; mode "login" (Sign in) only signs in
+ * existing accounts. One email = one account (checked in the callback).
+ */
+export function GoogleButton({ mode, next = "/auth/continue" }: { mode: "signup" | "login"; next?: string }) {
+  const label = mode === "login" ? "Log in with Google" : "Continue with Google";
   const [pending, setPending] = useState(false);
   if (!GOOGLE_AUTH_ENABLED) return null;
 
@@ -37,7 +42,7 @@ export function GoogleButton({ next = "/auth/continue", label = "Continue with G
         const { error } = await createClient().auth.signInWithOAuth({
           provider: "google",
           options: {
-            redirectTo: `${authCallbackUrl(next)}&via=google`,
+            redirectTo: `${authCallbackUrl(next)}&via=google&intent=${mode}`,
             queryParams: { prompt: "select_account" }, // let people pick which Google account
           },
         });

@@ -1,6 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
+import { createServiceClient } from "@/lib/supabase/service";
+import { decideGoogleOutcome, type GoogleIntent } from "@/lib/auth/google-intent";
 
 /**
  * Every Supabase email link lands here (also reachable as /auth/confirm).
@@ -19,8 +21,8 @@ export async function GET(request: NextRequest) {
   const fallback = type === "recovery" ? "/auth/reset-password" : "/dashboard/chat";
   const next = rawNext && rawNext.startsWith("/") && !rawNext.startsWith("//") && !rawNext.startsWith("/\\") ? rawNext : fallback;
 
-  const fail = (reason: string) => {
-    const url = new URL("/auth/login", origin);
+  const fail = (reason: string, page = "/auth/login") => {
+    const url = new URL(page, origin);
     url.searchParams.set("error", reason);
     return NextResponse.redirect(url);
   };
@@ -28,10 +30,15 @@ export async function GET(request: NextRequest) {
   // Supabase itself rejected the link (expired, already used…)
   // ?via=google is added by the Google button, so its problems get their own message
   const viaGoogle = searchParams.get("via") === "google";
+  const rawIntent = searchParams.get("intent");
+  const intent: GoogleIntent | null = rawIntent === "signup" || rawIntent === "login" ? rawIntent : null;
   const linkError = searchParams.get("error_code") ?? searchParams.get("error");
   if (linkError) {
     if (viaGoogle) {
-      console.error("[auth/callback] google:", linkError, searchParams.get("error_description") ?? "");
+      const description = searchParams.get("error_description") ?? "";
+      console.error("[auth/callback] google:", linkError, description);
+      // The database refused a second account for the same email (e.g. a Gmail address variant)
+      if (/database error saving new user/i.test(description)) return fail("account_exists");
       return fail("oauth_failed");
     }
     return fail(linkError === "otp_expired" ? "link_expired" : "link_invalid");
@@ -56,6 +63,22 @@ export async function GET(request: NextRequest) {
       const otherBrowser = error.code === "bad_code_verifier" || /code verifier/i.test(error.message);
       if (viaGoogle) return fail("oauth_failed");
       return fail(otherBrowser ? "link_other_browser" : "link_expired");
+    }
+
+    // One email = one account: Sign in only signs in existing accounts, Get started only creates new ones
+    if (viaGoogle && intent) {
+      const { data: { user } } = await supabase.auth.getUser();
+      const outcome = user ? decideGoogleOutcome(intent, user) : "continue";
+      if (user && outcome === "remove_new_account") {
+        await supabase.auth.signOut({ scope: "local" });
+        const { error: delError } = await createServiceClient().auth.admin.deleteUser(user.id);
+        if (delError) console.error("[auth/callback] couldn't remove the new Google account:", delError.message);
+        return fail("no_account", "/auth/register");
+      }
+      if (outcome === "account_exists") {
+        await supabase.auth.signOut({ scope: "local" });
+        return fail("account_exists");
+      }
     }
     return NextResponse.redirect(new URL(next, origin));
   }

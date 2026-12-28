@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
@@ -16,6 +16,7 @@ import { VerifyCodeForm } from "@/components/auth/verify-code-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 
 const schema = z.object({
   fullName: z.string().min(2, "Name must be at least 2 characters"),
@@ -39,6 +40,11 @@ export default function RegisterPage() {
   const [showConfirm, setShowConfirm] = useState(false);
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [existing, setExisting] = useState<string | null>(null);
+  // ?error=no_account: "Log in with Google" was used with an email that has no account yet
+  const [noAccount, setNoAccount] = useState(false);
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("error") === "no_account") setNoAccount(true);
+  }, []);
 
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -84,15 +90,20 @@ export default function RegisterPage() {
           <UserCheck className="h-7 w-7 text-amber-600" />
         </div>
         <div className="space-y-2">
-          <h1 className="text-2xl font-bold">You already have an account</h1>
+          <h1 className="text-2xl font-bold">This account already exists</h1>
           <p className="text-muted-foreground text-sm">
-            <strong className="text-foreground">{existing}</strong> is already registered. Sign in, or reset your
-            password if you forgot it. If you never confirmed the email, you can get a new confirmation email.
+            <strong className="text-foreground">{existing}</strong> already has a BizMind account, and each email can
+            have only one. Log in, or reset your password if you forgot it.
+          </p>
+          <p className="text-muted-foreground text-xs">
+            Created your account with Google? Use <strong>Log in with Google</strong>. Never confirmed the email? Get a
+            new confirmation email below.
           </p>
         </div>
         <div className="space-y-2">
-          <Link href="/auth/login"><Button className="w-full">Sign in</Button></Link>
-          <Link href="/auth/forgot-password"><Button variant="outline" className="w-full">Reset my password</Button></Link>
+          <Link href="/auth/login"><Button className="w-full">Log in</Button></Link>
+          <GoogleButton mode="login" />
+          <Link href="/auth/forgot-password"><Button variant="outline" className="w-full">Forgot password</Button></Link>
           <ResendEmailButton email={existing} variant="ghost" className="w-full" />
         </div>
         <button onClick={() => setExisting(null)} className="text-xs text-muted-foreground hover:text-foreground underline">
@@ -151,7 +162,16 @@ export default function RegisterPage() {
         </p>
       </div>
 
-      <GoogleButton label="Sign up with Google" />
+      {noAccount && (
+        <Alert>
+          <AlertDescription className="space-y-1">
+            <p className="font-medium">No BizMind account uses that Google email yet.</p>
+            <p className="text-xs">Create your account below with Google or with your email. It only takes a minute.</p>
+          </AlertDescription>
+        </Alert>
+      )}
+
+      <GoogleButton mode="signup" />
       <OrDivider />
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">

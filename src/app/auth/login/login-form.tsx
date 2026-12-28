@@ -87,7 +87,19 @@ export function LoginForm() {
         </p>
       </div>
 
-      {linkError && (
+      {linkError === "account_exists" && (
+        <Alert>
+          <AlertDescription className="space-y-1">
+            <p className="font-medium">This email already has a BizMind account.</p>
+            <p className="text-xs">
+              Log in below with Google or your password.{" "}
+              <Link href="/auth/forgot-password" className="underline font-medium">Forgot your password?</Link>
+            </p>
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {linkError && linkError !== "account_exists" && (
         <Alert variant="destructive">
           <AlertDescription className="space-y-2">
             <p>{LINK_ERROR_MESSAGES[linkError] ?? LINK_ERROR_MESSAGES.auth_callback_failed}</p>
@@ -119,7 +131,7 @@ export function LoginForm() {
         </Alert>
       )}
 
-      <GoogleButton next={redirectedFrom ?? "/auth/continue"} />
+      <GoogleButton mode="login" next={redirectedFrom ?? "/auth/continue"} />
       <OrDivider />
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
