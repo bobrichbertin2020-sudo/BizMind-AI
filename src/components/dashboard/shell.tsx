@@ -6,6 +6,7 @@ import type { User } from "@supabase/supabase-js";
 import type { Profile } from "@/types/database";
 import { DashboardSidebar } from "./sidebar";
 import { DashboardHeader } from "./header";
+import { MobileNav } from "./mobile-nav";
 import { cn } from "@/lib/utils";
 
 interface Props {
@@ -19,7 +20,7 @@ export function DashboardShell({ user, profile, children }: Props) {
   const isChat = usePathname().startsWith("/dashboard/chat");
 
   return (
-    <div className="flex h-screen overflow-hidden bg-background">
+    <div className="flex h-screen h-dvh overflow-hidden bg-background">
       {/* Sidebar */}
       <DashboardSidebar
         profile={profile}
@@ -50,6 +51,7 @@ export function DashboardShell({ user, profile, children }: Props) {
         >
           {children}
         </main>
+        <MobileNav onMenuClick={() => setSidebarOpen(true)} />
       </div>
     </div>
   );

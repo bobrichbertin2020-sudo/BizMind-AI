@@ -88,7 +88,7 @@ export default async function IdeaDetailPage({ params, searchParams }: {
               key={t.id}
               href={t.id === "overview" ? base : `${base}?tab=${t.id}`}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-sm px-3 py-1.5 text-sm font-medium transition-all",
+                "inline-flex items-center gap-1.5 rounded-sm px-3 py-2.5 sm:py-1.5 text-sm font-medium transition-all",
                 tab === t.id ? "bg-background text-foreground shadow-sm" : "hover:text-foreground"
               )}
             >
@@ -154,6 +154,31 @@ async function SectionTab({ idea, type, loaded, viewVersionId, base, supabase }:
   const isOld = !!shown.version && shown.version.id !== loaded.version?.id;
   const st = loaded.section.status;
 
+  const historyList = (
+    <>
+      {versions.length === 0 && <p className="px-2 py-3 text-xs text-muted-foreground">No versions yet.</p>}
+      <ul className="space-y-0.5">
+        {versions.map((v) => {
+          const isCurrent = v.id === loaded.version?.id;
+          const isShown = v.id === shown.version?.id;
+          return (
+            <li key={v.id}>
+              <Link
+                href={isCurrent ? tabHref : `${tabHref}&v=${v.id}`}
+                className={cn("block rounded-md px-2 py-2.5 lg:py-1.5 text-xs hover:bg-accent", isShown && "bg-accent")}
+              >
+                <span className="font-medium">Version {v.version_no}</span>
+                {isCurrent && <Badge variant="success" className="ml-1.5 px-1.5 py-0 text-[10px]">current</Badge>}
+                <span className="block text-muted-foreground">{SOURCE_LABEL[v.source]} · {formatRelativeTime(v.created_at)}</span>
+                {v.instruction && <span className="block text-muted-foreground truncate" title={v.instruction}>“{v.instruction}”</span>}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </>
+  );
+
   return (
     <div className="grid lg:grid-cols-[1fr_240px] gap-6 items-start">
       <div className="space-y-4 min-w-0">
@@ -204,31 +229,17 @@ async function SectionTab({ idea, type, loaded, viewVersionId, base, supabase }:
         )}
       </div>
 
-      {/* History */}
-      <Card>
+      {/* History: always shown beside the section on large screens, a fold-out list below it on phones */}
+      <details className="lg:hidden rounded-lg border bg-card">
+        <summary className="flex min-h-11 cursor-pointer items-center gap-2 px-4 text-sm font-semibold">
+          <History className="h-4 w-4" /> History
+          <span className="font-normal text-muted-foreground">({versions.length} version{versions.length === 1 ? "" : "s"})</span>
+        </summary>
+        <div className="p-2 pt-0">{historyList}</div>
+      </details>
+      <Card className="hidden lg:block">
         <CardHeader className="pb-2"><CardTitle className="text-sm flex items-center gap-2"><History className="h-4 w-4" /> History</CardTitle></CardHeader>
-        <CardContent className="p-2 pt-0">
-          {versions.length === 0 && <p className="px-2 py-3 text-xs text-muted-foreground">No versions yet.</p>}
-          <ul className="space-y-0.5">
-            {versions.map((v) => {
-              const isCurrent = v.id === loaded.version?.id;
-              const isShown = v.id === shown.version?.id;
-              return (
-                <li key={v.id}>
-                  <Link
-                    href={isCurrent ? tabHref : `${tabHref}&v=${v.id}`}
-                    className={cn("block rounded-md px-2 py-1.5 text-xs hover:bg-accent", isShown && "bg-accent")}
-                  >
-                    <span className="font-medium">Version {v.version_no}</span>
-                    {isCurrent && <Badge variant="success" className="ml-1.5 px-1.5 py-0 text-[10px]">current</Badge>}
-                    <span className="block text-muted-foreground">{SOURCE_LABEL[v.source]} · {formatRelativeTime(v.created_at)}</span>
-                    {v.instruction && <span className="block text-muted-foreground truncate" title={v.instruction}>“{v.instruction}”</span>}
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </CardContent>
+        <CardContent className="p-2 pt-0">{historyList}</CardContent>
       </Card>
     </div>
   );

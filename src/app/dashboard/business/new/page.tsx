@@ -121,7 +121,7 @@ export default function NewBusinessPage() {
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <Label>Industry</Label>
                 <Select onValueChange={(v) => setValue("industryId", v)}>
@@ -162,7 +162,7 @@ export default function NewBusinessPage() {
             <CardTitle className="text-base">Contact & Details</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <Label htmlFor="phone">Phone</Label>
                 <Input id="phone" type="tel" placeholder="+250 7XX XXX XXX" {...register("phone")} />
@@ -180,7 +180,7 @@ export default function NewBusinessPage() {
               {errors.website && <p className="text-xs text-destructive">{errors.website.message}</p>}
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <Label htmlFor="employeeCount">Number of employees</Label>
                 <Input id="employeeCount" type="number" min="1" placeholder="e.g. 5" {...register("employeeCount")} />

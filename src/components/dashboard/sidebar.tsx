@@ -92,7 +92,8 @@ export function DashboardSidebar({ profile, isOpen, onClose }: Props) {
         </Link>
         <button
           onClick={onClose}
-          className="lg:hidden p-1 rounded hover:bg-sidebar-accent text-sidebar-foreground"
+          className="lg:hidden h-10 w-10 -mr-2 flex items-center justify-center rounded-md hover:bg-sidebar-accent text-sidebar-foreground"
+          aria-label="Close menu"
         >
           <X className="h-5 w-5" />
         </button>
@@ -116,7 +117,7 @@ export function DashboardSidebar({ profile, isOpen, onClose }: Props) {
                     href={item.href}
                     onClick={onClose}
                     className={cn(
-                      "flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors group",
+                      "flex items-center gap-3 px-3 py-2.5 lg:py-2 rounded-md text-sm font-medium transition-colors group",
                       isActive
                         ? "bg-sidebar-primary text-sidebar-primary-foreground"
                         : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"

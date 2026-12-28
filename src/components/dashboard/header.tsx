@@ -39,13 +39,13 @@ export function DashboardHeader({ user, profile, onMenuClick, homeHref = "/dashb
   return (
     <header className="sticky top-0 z-10 flex h-14 items-center border-b bg-background/95 backdrop-blur px-4 gap-3">
       {/* Mobile menu button */}
-      <Button variant="ghost" size="icon" className="h-10 w-10 lg:hidden" onClick={onMenuClick}>
+      <Button variant="ghost" size="icon" className="h-10 w-10 lg:hidden" onClick={onMenuClick} aria-label="Open menu">
         <Menu className="h-5 w-5" />
       </Button>
 
       {/* Home */}
       <Link href={homeHref}>
-        <Button variant="ghost" size="sm" className="h-9 gap-1.5" aria-label="Home">
+        <Button variant="ghost" size="sm" className="h-10 gap-1.5" aria-label="Home">
           <Home className="h-4 w-4" />
           <span className="hidden sm:inline">Home</span>
         </Button>
@@ -76,7 +76,7 @@ export function DashboardHeader({ user, profile, onMenuClick, homeHref = "/dashb
         {/* User menu */}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" className="relative h-8 w-8 rounded-full">
+            <Button variant="ghost" className="relative h-10 w-10 rounded-full" aria-label="Account menu">
               <Avatar className="h-8 w-8">
                 <AvatarFallback className="bg-brand-100 text-brand-700 text-xs font-semibold">
                   {getInitials(profile.full_name || "U")}

@@ -37,7 +37,7 @@ export function AdminShell({ user, profile, children, badges = {} }: {
   const items = NAV.filter((n) => can(profile.role, n.permission));
 
   return (
-    <div className="flex h-screen overflow-hidden bg-background">
+    <div className="flex h-screen h-dvh overflow-hidden bg-background">
       <aside
         className={cn(
           "fixed inset-y-0 left-0 z-30 flex flex-col w-64 bg-sidebar border-r border-sidebar-border transition-transform duration-300",
@@ -50,7 +50,7 @@ export function AdminShell({ user, profile, children, badges = {} }: {
             <LogoMark size={32} />
             <span>BizMind <span className="text-xs font-semibold uppercase tracking-wider opacity-60">Admin</span></span>
           </Link>
-          <button onClick={() => setOpen(false)} className="lg:hidden p-1 rounded hover:bg-sidebar-accent text-sidebar-foreground">
+          <button onClick={() => setOpen(false)} className="lg:hidden h-10 w-10 -mr-2 flex items-center justify-center rounded-md hover:bg-sidebar-accent text-sidebar-foreground" aria-label="Close menu">
             <X className="h-5 w-5" />
           </button>
         </div>
@@ -64,7 +64,7 @@ export function AdminShell({ user, profile, children, badges = {} }: {
                 href={item.href}
                 onClick={() => setOpen(false)}
                 className={cn(
-                  "flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors",
+                  "flex items-center gap-3 px-3 py-2.5 lg:py-2 rounded-md text-sm font-medium transition-colors",
                   active
                     ? "bg-sidebar-primary text-sidebar-primary-foreground"
                     : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"

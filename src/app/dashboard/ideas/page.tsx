@@ -5,7 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { formatCurrency, formatDate } from "@/lib/utils";
+import { cn, formatCurrency, formatDate } from "@/lib/utils";
 import type { BusinessIdea } from "@/types/database";
 import { IDEA_STATUS_LABEL } from "@/lib/ideas";
 
@@ -38,9 +38,9 @@ export default async function IdeasPage({ searchParams }: { searchParams: Promis
         </Link>
       </div>
 
-      <div className="flex gap-3 text-sm">
-        <Link href="/dashboard/ideas" className={!archived ? "font-semibold underline" : "text-muted-foreground hover:underline"}>Active</Link>
-        <Link href="/dashboard/ideas?archived=1" className={archived ? "font-semibold underline" : "text-muted-foreground hover:underline"}>Archived</Link>
+      <div className="flex gap-2 text-sm -my-2">
+        <Link href="/dashboard/ideas" className={cn("inline-block py-2.5 px-1", !archived ? "font-semibold underline" : "text-muted-foreground hover:underline")}>Active</Link>
+        <Link href="/dashboard/ideas?archived=1" className={cn("inline-block py-2.5 px-1", archived ? "font-semibold underline" : "text-muted-foreground hover:underline")}>Archived</Link>
       </div>
 
       {ideas.length === 0 ? (

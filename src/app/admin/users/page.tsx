@@ -34,6 +34,46 @@ export default async function AdminUsersPage({ searchParams }: {
   const rows = (data ?? []) as AdminUserRow[];
   const total = Number(rows[0]?.total_count ?? 0);
 
+  type Row = (typeof rows)[number];
+  // Shared by the phone cards and the table
+  const roleControl = (u: Row) =>
+    canManage && u.id !== user.id ? (
+      <ActionForm action={updateUserRole} className="flex items-center gap-1" confirm={`Change role for ${u.email}?`}>
+        <input type="hidden" name="user_id" value={u.id} />
+        <NativeSelect name="role" defaultValue={u.role} className="h-10 md:h-8 text-xs">
+          {ALL_ROLES.map((r) => <option key={r} value={r}>{roleLabel(r)}</option>)}
+        </NativeSelect>
+        <SubmitButton size="sm" variant="outline" className="h-10 md:h-8 px-2 text-xs">Save</SubmitButton>
+      </ActionForm>
+    ) : (
+      <span className="text-sm">{roleLabel(u.role)}</span>
+    );
+  const statusBadge = (u: Row) =>
+    u.is_suspended ? (
+      <div>
+        <StatusBadge status="SUSPENDED" />
+        {u.suspended_reason && <p className="text-xs text-muted-foreground mt-1 max-w-[180px]">{u.suspended_reason}</p>}
+      </div>
+    ) : u.onboarding_completed ? (
+      <StatusBadge status="ACTIVE" />
+    ) : (
+      <Badge variant="outline" className="text-[11px]">Onboarding</Badge>
+    );
+  const suspendControl = (u: Row) =>
+    u.id !== user.id && (
+      <ActionForm
+        action={setUserSuspended}
+        promptReason={u.is_suspended ? undefined : `Reason for suspending ${u.email}?`}
+        confirm={u.is_suspended ? `Reactivate ${u.email}?` : undefined}
+      >
+        <input type="hidden" name="user_id" value={u.id} />
+        <input type="hidden" name="suspend" value={String(!u.is_suspended)} />
+        <SubmitButton size="sm" variant={u.is_suspended ? "outline" : "destructive"} className="h-10 md:h-8 text-xs">
+          {u.is_suspended ? "Reactivate" : "Suspend"}
+        </SubmitButton>
+      </ActionForm>
+    );
+
   return (
     <div className="space-y-6 max-w-7xl">
       <PageHeader
@@ -57,7 +97,35 @@ export default async function AdminUsersPage({ searchParams }: {
 
       {error && <p className="text-sm text-destructive">Couldn&apos;t load users: {error.message}</p>}
 
-      <Card>
+      {/* Phones: one card per user */}
+      <div className="space-y-3 md:hidden">
+        {rows.length === 0 && <Card><CardContent className="p-6 text-center text-sm text-muted-foreground">No users match.</CardContent></Card>}
+        {rows.map((u) => (
+          <Card key={u.id}>
+            <CardContent className="p-4 space-y-3">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="font-medium">{u.full_name || "—"} {u.id === user.id && <Badge variant="outline" className="ml-1 text-[10px]">you</Badge>}</p>
+                  <p className="text-xs text-muted-foreground break-all">{u.email}</p>
+                  {u.phone && <p className="text-xs text-muted-foreground">{u.phone}</p>}
+                </div>
+                <div className="shrink-0">{statusBadge(u)}</div>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                <span>Joined {formatDate(u.created_at)} · {u.business_count} business{u.business_count === 1 ? "" : "es"}</span>
+                <span>Last sign-in: {u.last_sign_in_at ? formatRelativeTime(u.last_sign_in_at) : "never"}</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {roleControl(u)}
+                {canManage && suspendControl(u)}
+              </div>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+
+      {/* Tablets and up: full table */}
+      <Card className="hidden md:block">
         <CardContent className="p-0">
           <Table>
             <TableHeader>
@@ -83,30 +151,10 @@ export default async function AdminUsersPage({ searchParams }: {
                       {u.phone && <p className="text-xs text-muted-foreground">{u.phone}</p>}
                     </TableCell>
                     <TableCell>
-                      {canManage && !isSelf ? (
-                        <ActionForm action={updateUserRole} className="flex items-center gap-1"
-                          confirm={`Change role for ${u.email}?`}>
-                          <input type="hidden" name="user_id" value={u.id} />
-                          <NativeSelect name="role" defaultValue={u.role} className="h-8 text-xs">
-                            {ALL_ROLES.map((r) => <option key={r} value={r}>{roleLabel(r)}</option>)}
-                          </NativeSelect>
-                          <SubmitButton size="sm" variant="outline" className="h-8 px-2 text-xs">Save</SubmitButton>
-                        </ActionForm>
-                      ) : (
-                        <span className="text-sm">{roleLabel(u.role)}</span>
-                      )}
+                      {roleControl(u)}
                     </TableCell>
                     <TableCell>
-                      {u.is_suspended ? (
-                        <div>
-                          <StatusBadge status="SUSPENDED" />
-                          {u.suspended_reason && <p className="text-xs text-muted-foreground mt-1 max-w-[180px]">{u.suspended_reason}</p>}
-                        </div>
-                      ) : u.onboarding_completed ? (
-                        <StatusBadge status="ACTIVE" />
-                      ) : (
-                        <Badge variant="outline" className="text-[11px]">Onboarding</Badge>
-                      )}
+                      {statusBadge(u)}
                     </TableCell>
                     <TableCell className="text-right tabular-nums">{u.business_count}</TableCell>
                     <TableCell className="text-sm whitespace-nowrap">{formatDate(u.created_at)}</TableCell>
@@ -115,19 +163,7 @@ export default async function AdminUsersPage({ searchParams }: {
                     </TableCell>
                     {canManage && (
                       <TableCell className="text-right">
-                        {!isSelf && (
-                          <ActionForm
-                            action={setUserSuspended}
-                            promptReason={u.is_suspended ? undefined : `Reason for suspending ${u.email}?`}
-                            confirm={u.is_suspended ? `Reactivate ${u.email}?` : undefined}
-                          >
-                            <input type="hidden" name="user_id" value={u.id} />
-                            <input type="hidden" name="suspend" value={String(!u.is_suspended)} />
-                            <SubmitButton size="sm" variant={u.is_suspended ? "outline" : "destructive"} className="h-8 text-xs">
-                              {u.is_suspended ? "Reactivate" : "Suspend"}
-                            </SubmitButton>
-                          </ActionForm>
-                        )}
+                        {suspendControl(u)}
                       </TableCell>
                     )}
                   </TableRow>

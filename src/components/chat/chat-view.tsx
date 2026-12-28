@@ -240,7 +240,7 @@ export function ChatView(props: Props) {
     <div className="flex h-full min-h-0 flex-col">
       {/* Header */}
       <div className="flex h-12 shrink-0 items-center gap-2 border-b px-3">
-        <Button variant="ghost" size="icon" className="h-8 w-8 md:hidden" onClick={openHistory} aria-label="Chat history">
+        <Button variant="ghost" size="icon" className="h-10 w-10 -ml-1 md:hidden" onClick={openHistory} aria-label="Chat history">
           <History className="h-4 w-4" />
         </Button>
         <div className="flex min-w-0 flex-1 items-center gap-2 text-sm">
@@ -258,12 +258,12 @@ export function ChatView(props: Props) {
         </div>
         {savedIdeaId ? (
           <Link href={`/dashboard/ideas/${savedIdeaId}`}>
-            <Button size="sm" variant="outline" className="h-8">
+            <Button size="sm" variant="outline" className="h-9 md:h-8">
               <Check className="h-4 w-4 text-green-600" /> Idea saved
             </Button>
           </Link>
         ) : !businessId && (
-          <Button size="sm" variant="outline" className="h-8" disabled={!canSaveIdea} onClick={() => setSaveOpen(true)}
+          <Button size="sm" variant="outline" className="h-9 md:h-8" disabled={!canSaveIdea} onClick={() => setSaveOpen(true)}
             title={canSaveIdea ? "Save the idea from this chat to My Ideas" : "Chat about an idea first"}>
             <Save className="h-4 w-4" /> Save idea
           </Button>
@@ -380,7 +380,7 @@ export function ChatView(props: Props) {
               onKeyDown={onKeyDown}
               rows={1}
               maxLength={4000}
-              placeholder={voiceSupported ? "Message BizMind… or press the mic to speak" : "Message BizMind…"}
+              placeholder="Message BizMind…"
               className="flex-1 resize-none bg-transparent py-1.5 text-[15px] outline-none placeholder:text-muted-foreground max-h-[200px]"
             />
             <Button type="button" size="sm" variant={deep ? "default" : "ghost"}
@@ -468,8 +468,10 @@ function MessageRow({ message, userName, typing }: { message: UIMessage; userNam
               setCopied(true);
               setTimeout(() => setCopied(false), 1500);
             }}
-            className={cn("inline-flex items-center gap-1 rounded px-1.5 py-1 text-xs text-muted-foreground hover:bg-accent",
-              "opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity")}
+            className={cn("inline-flex items-center gap-1 rounded px-2 py-1 text-xs text-muted-foreground hover:bg-accent",
+              "min-h-9 [@media(hover:hover)]:min-h-0", // easy to tap on phones
+              // Shown on hover with a mouse; always shown on touch screens (they have no hover)
+              "[@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity")}
           >
             {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
             {copied ? "Copied" : "Copy"}

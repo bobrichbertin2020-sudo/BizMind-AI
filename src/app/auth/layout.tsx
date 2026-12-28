@@ -51,12 +51,12 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
       <div className="relative flex flex-col items-center justify-center p-6 lg:p-10">
         <Link
           href="/"
-          className="absolute left-4 top-4 lg:left-8 lg:top-8 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
+          className="absolute left-2 top-2 lg:left-6 lg:top-6 inline-flex items-center gap-1.5 rounded-md px-2 py-2.5 text-sm text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft className="h-4 w-4" /> Back to home
         </Link>
         <div className="lg:hidden mb-8 mt-8">
-          <Link href="/" aria-label="BizMind AI home"><Logo size={36} /></Link>
+          <Link href="/" aria-label="BizMind AI home" className="inline-flex min-h-11 items-center"><Logo size={36} /></Link>
         </div>
         <div className="w-full max-w-md">{children}</div>
       </div>

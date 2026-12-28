@@ -164,7 +164,7 @@ export default async function AdminOverviewPage({ searchParams }: { searchParams
               </ul>
             )}
             {can(role, "audit.view") && (
-              <Link href="/admin/audit" className="text-xs underline text-muted-foreground mt-3 inline-block">
+              <Link href="/admin/audit" className="text-xs underline text-muted-foreground mt-1 inline-block py-2.5">
                 Open audit log
               </Link>
             )}

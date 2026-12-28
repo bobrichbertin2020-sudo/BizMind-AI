@@ -204,7 +204,7 @@ export default async function AdminBillingPage({ searchParams }: {
                 {canManage ? (
                   <ActionForm action={savePlan} className="space-y-3">
                     {plan && <input type="hidden" name="plan_id" value={plan.id} />}
-                    <div className="grid grid-cols-2 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div className="space-y-1"><Label className="text-xs">Name</Label>
                         <Input name="name" defaultValue={plan?.name} required className="h-9" /></div>
                       <div className="space-y-1"><Label className="text-xs">Slug {plan && "(fixed)"}</Label>

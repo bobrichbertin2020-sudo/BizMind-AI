@@ -112,12 +112,15 @@ export default function LandingPage() {
             <Link href="#features" className="text-muted-foreground hover:text-foreground transition-colors">Features</Link>
             <Link href="#pricing" className="text-muted-foreground hover:text-foreground transition-colors">Pricing</Link>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1 sm:gap-2">
             <Link href="/auth/login">
-              <Button variant="ghost" size="sm">Sign in</Button>
+              <Button variant="ghost" size="sm" className="px-2.5 sm:px-3">Sign in</Button>
             </Link>
             <Link href="/auth/register">
-              <Button size="sm">Get started free</Button>
+              <Button size="sm" className="px-3">
+                <span className="sm:hidden">Start free</span>
+                <span className="hidden sm:inline">Get started free</span>
+              </Button>
             </Link>
           </div>
         </div>
@@ -126,7 +129,8 @@ export default function LandingPage() {
       {/* Hero: big logo on a soft green glow, one short line, two buttons */}
       <section className="relative overflow-hidden">
         <div aria-hidden className="pointer-events-none absolute inset-0 -z-10">
-          <div className="absolute left-1/2 top-1/2 h-[560px] w-[560px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-brand-400/25 blur-3xl dark:bg-brand-600/20" />
+          {/* Smaller, softer glow on phones: big blurs are slow on low-end Android */}
+          <div className="absolute left-1/2 top-1/2 h-[320px] w-[320px] md:h-[560px] md:w-[560px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-brand-400/25 blur-2xl md:blur-3xl dark:bg-brand-600/20" />
           <div className="absolute inset-0 [background-image:radial-gradient(theme(colors.brand.600/0.16)_1px,transparent_1px)] [background-size:22px_22px] [mask-image:radial-gradient(ellipse_at_center,black_30%,transparent_70%)]" />
         </div>
         <div className="container mx-auto px-4 py-20 md:py-28 flex flex-col items-center text-center">
@@ -305,10 +309,10 @@ export default function LandingPage() {
             <p className="text-xs text-muted-foreground">
               © {new Date().getFullYear()} BizMind AI. Made with ❤️ for African entrepreneurs.
             </p>
-            <div className="flex gap-4 text-xs text-muted-foreground">
-              <Link href="/privacy" className="hover:text-foreground">Privacy</Link>
-              <Link href="/terms" className="hover:text-foreground">Terms</Link>
-              <Link href="/contact" className="hover:text-foreground">Contact</Link>
+            <div className="flex gap-2 text-xs text-muted-foreground">
+              <Link href="/privacy" className="px-2 py-2.5 hover:text-foreground">Privacy</Link>
+              <Link href="/terms" className="px-2 py-2.5 hover:text-foreground">Terms</Link>
+              <Link href="/contact" className="px-2 py-2.5 hover:text-foreground">Contact</Link>
             </div>
           </div>
         </div>
