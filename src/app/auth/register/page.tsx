@@ -11,6 +11,8 @@ import { Eye, EyeOff, Loader2, MailCheck, UserCheck } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { authCallbackUrl, friendlyAuthError } from "@/lib/auth/email-links";
 import { ResendEmailButton } from "@/components/auth/resend-email-button";
+import { GoogleButton, OrDivider } from "@/components/auth/google-button";
+import { VerifyCodeForm } from "@/components/auth/verify-code-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -109,14 +111,22 @@ export default function RegisterPage() {
         <div className="space-y-2">
           <h1 className="text-2xl font-bold">Check your email</h1>
           <p className="text-muted-foreground text-sm">
-            We sent a confirmation link to <strong className="text-foreground">{sentTo}</strong>.
-            Click it to activate your account and start chatting with BizMind.
+            We sent an email to <strong className="text-foreground">{sentTo}</strong>. It usually arrives within
+            15 seconds. Click the button in it, or type its code here.
           </p>
         </div>
+        <VerifyCodeForm
+          email={sentTo}
+          type="email"
+          onVerified={() => {
+            toast.success("Email confirmed. Welcome to BizMind!");
+            router.push("/dashboard/chat");
+            router.refresh();
+          }}
+        />
         <div className="rounded-lg bg-muted/60 p-3 text-left text-xs text-muted-foreground space-y-1">
           <p>• Can&apos;t find it? Look in your <strong>Spam</strong> or <strong>Promotions</strong> folder.</p>
-          <p>• Open the link on <strong>this device and browser</strong> for the smoothest sign-in.</p>
-          <p>• It can take a minute or two to arrive.</p>
+          <p>• Check that the address above is spelled right.</p>
         </div>
         <div className="space-y-2">
           <ResendEmailButton email={sentTo} startCooldown className="w-full" />
@@ -140,6 +150,9 @@ export default function RegisterPage() {
           </Link>
         </p>
       </div>
+
+      <GoogleButton label="Sign up with Google" />
+      <OrDivider />
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
         <div className="space-y-1.5">

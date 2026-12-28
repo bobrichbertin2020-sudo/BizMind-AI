@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -12,12 +13,14 @@ import { authCallbackUrl, friendlyAuthError } from "@/lib/auth/email-links";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { VerifyCodeForm } from "@/components/auth/verify-code-form";
 
 const schema = z.object({
   email: z.string().email("Please enter a valid email address"),
 });
 
 export default function ForgotPasswordPage() {
+  const router = useRouter();
   const [sent, setSent] = useState<string | null>(null);
 
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<z.infer<typeof schema>>({
@@ -48,12 +51,13 @@ export default function ForgotPasswordPage() {
           <h1 className="text-2xl font-bold">Check your email</h1>
           <p className="text-muted-foreground text-sm">
             If an account exists for <strong className="text-foreground">{sent}</strong>, we&apos;ve sent it a
-            password reset link. The link expires in 1 hour.
+            password reset email. It usually arrives within 15 seconds and expires in 1 hour.
           </p>
         </div>
+        <VerifyCodeForm email={sent} type="recovery" onVerified={() => router.push("/auth/reset-password")} />
         <div className="rounded-lg bg-muted/60 p-3 text-left text-xs text-muted-foreground space-y-1">
           <p>• Can&apos;t find it? Look in your <strong>Spam</strong> or <strong>Promotions</strong> folder.</p>
-          <p>• Open the link on <strong>this device and browser</strong>.</p>
+          <p>• Signed up with Google? Use <strong>Continue with Google</strong> instead, or set a password with this email.</p>
         </div>
         <Button variant="outline" className="w-full" onClick={() => setSent(null)}>
           Didn&apos;t get it? Send again

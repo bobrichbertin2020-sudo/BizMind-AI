@@ -7,9 +7,9 @@ import { createClient } from "@/lib/supabase/client";
 import { Button, type ButtonProps } from "@/components/ui/button";
 import { authCallbackUrl, friendlyAuthError } from "@/lib/auth/email-links";
 
-const COOLDOWN = 60;
+const COOLDOWN = 30; // matches smtp_max_frequency set by `npm run auth:configure`
 
-/** Resends the sign-up confirmation email, with a 60-second wait between tries. */
+/** Resends the sign-up confirmation email, with a 30-second wait between tries. */
 export function ResendEmailButton({ email, startCooldown = false, ...props }: { email: string; startCooldown?: boolean } & ButtonProps) {
   const [pending, setPending] = useState(false);
   const [left, setLeft] = useState(startCooldown ? COOLDOWN : 0);

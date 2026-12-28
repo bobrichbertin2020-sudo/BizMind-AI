@@ -26,8 +26,16 @@ export async function GET(request: NextRequest) {
   };
 
   // Supabase itself rejected the link (expired, already used…)
+  // ?via=google is added by the Google button, so its problems get their own message
+  const viaGoogle = searchParams.get("via") === "google";
   const linkError = searchParams.get("error_code") ?? searchParams.get("error");
-  if (linkError) return fail(linkError === "otp_expired" ? "link_expired" : "link_invalid");
+  if (linkError) {
+    if (viaGoogle) {
+      console.error("[auth/callback] google:", linkError, searchParams.get("error_description") ?? "");
+      return fail("oauth_failed");
+    }
+    return fail(linkError === "otp_expired" ? "link_expired" : "link_invalid");
+  }
 
   const supabase = await createClient();
 
@@ -46,6 +54,7 @@ export async function GET(request: NextRequest) {
       console.error("[auth/callback] exchangeCode:", error.code ?? error.message);
       // The one-time key for this link lives in the browser that asked for the email
       const otherBrowser = error.code === "bad_code_verifier" || /code verifier/i.test(error.message);
+      if (viaGoogle) return fail("oauth_failed");
       return fail(otherBrowser ? "link_other_browser" : "link_expired");
     }
     return NextResponse.redirect(new URL(next, origin));

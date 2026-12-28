@@ -1,6 +1,7 @@
 # BizMind AI: Supabase email templates
 
-Paste these in **Supabase → Authentication → Emails → Templates**. For each template, set the
+**Easiest:** fill in the sign-in keys in `.env.local` and run `npm run auth:configure -- --apply`: it uploads
+these templates with their subjects. Or paste them by hand in **Supabase → Authentication → Emails → Templates**. For each template, set the
 **Subject**, then replace the whole **Body** with the HTML file's contents, and click **Save**.
 
 | Supabase template | Subject | Body file |

@@ -12,6 +12,7 @@ import { createClient } from "@/lib/supabase/client";
 import { isStaffRole } from "@/lib/admin/permissions";
 import { friendlyAuthError, LINK_ERROR_MESSAGES, readAuthHashError } from "@/lib/auth/email-links";
 import { ResendEmailButton } from "@/components/auth/resend-email-button";
+import { GoogleButton, OrDivider } from "@/components/auth/google-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -117,6 +118,9 @@ export function LoginForm() {
           </AlertDescription>
         </Alert>
       )}
+
+      <GoogleButton next={redirectedFrom ?? "/auth/continue"} />
+      <OrDivider />
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
         <div className="space-y-1.5">

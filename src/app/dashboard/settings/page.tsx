@@ -16,6 +16,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Separator } from "@/components/ui/separator";
 import { getInitials } from "@/lib/utils";
 import { authCallbackUrl, friendlyAuthError } from "@/lib/auth/email-links";
+import { ConnectedAccounts } from "@/components/auth/connected-accounts";
 import type { Profile } from "@/types/database";
 import type { Database } from "@/types/database";
 
@@ -145,6 +146,7 @@ export default function SettingsPage() {
                 <p className="text-sm text-muted-foreground mt-1">{email}</p>
               </div>
               <Separator />
+              <ConnectedAccounts />
               <div>
                 <p className="text-sm font-medium mb-2">Password</p>
                 <Button variant="outline" size="sm" disabled={sendingReset || !email} onClick={async () => {

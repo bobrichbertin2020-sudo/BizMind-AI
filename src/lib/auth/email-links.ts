@@ -60,6 +60,21 @@ export function friendlyAuthError(error: AuthErrorLike): string {
   if (msg.includes("session") && msg.includes("missing")) {
     return "This reset link has expired. Please request a new one.";
   }
+  if (code === "otp_expired" || /token has expired|token is invalid|invalid otp/.test(msg)) {
+    return "That code is wrong or has expired. Check it, or ask for a new email.";
+  }
+  if (code === "provider_disabled" || msg.includes("unsupported provider") || msg.includes("provider is not enabled")) {
+    return "Google sign-in isn't turned on yet. Please use your email and password.";
+  }
+  if (code === "manual_linking_disabled") {
+    return "Connecting Google isn't turned on yet. Please try again later.";
+  }
+  if (code === "identity_already_exists") {
+    return "That Google account is already connected to another BizMind account.";
+  }
+  if (code === "single_identity_not_deletable") {
+    return "You can't remove your only way to sign in. Set a password first.";
+  }
   if (msg.includes("fetch") || msg.includes("network")) {
     return "Can't reach the server. Check your internet connection and try again.";
   }
@@ -73,6 +88,7 @@ export const LINK_ERROR_MESSAGES: Record<string, string> = {
     "Please open the email link in the same browser where you signed up or asked for the email — or request a new link here.",
   link_invalid: "That email link isn't valid. Request a new one below.",
   auth_callback_failed: "We couldn't sign you in with that link. Request a new one below.",
+  oauth_failed: "Google sign-in didn't finish (it was cancelled or refused). Try again, or use your email and password.",
 };
 
 /** Reads an error Supabase put after "#" (e.g. #error_code=otp_expired) and clears it from the address bar. */

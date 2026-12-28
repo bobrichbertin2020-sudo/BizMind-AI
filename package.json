@@ -11,7 +11,8 @@
     "db:status": "node scripts/db.mjs status",
     "db:plan": "node scripts/db.mjs plan",
     "db:push": "node scripts/db.mjs push",
-    "db:baseline": "node scripts/db.mjs baseline"
+    "db:baseline": "node scripts/db.mjs baseline",
+    "auth:configure": "node scripts/configure-auth.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.0.1",
