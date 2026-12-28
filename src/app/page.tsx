@@ -61,7 +61,7 @@ const PLANS = [
     price: "RWF 0",
     period: "/month",
     description: "Get started with the basics",
-    features: ["3 business ideas/month", "Basic market research", "1 business profile", "AI advisor (10 messages/day)"],
+    features: ["3 business ideas (lifetime)", "Basic market research", "1 business profile", "AI advisor (10 messages/day)"],
     cta: "Start Free",
     href: "/auth/register",
     highlight: false,

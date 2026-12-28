@@ -111,8 +111,8 @@ INSERT INTO public.subscription_plans (name, slug, description, price_rwf, inter
     'Get started with basic business intelligence tools',
     0,
     'monthly',
-    '["Business discovery (3/month)", "Basic market research", "1 business profile", "AI advisor (10 messages/day)", "Community support"]',
-    '{"businesses": 1, "ai_messages_per_day": 10, "business_ideas_per_month": 3, "storage_mb": 100}',
+    '["3 business ideas (lifetime)", "Basic market research", "1 business profile", "AI advisor (10 messages/day)", "Community support"]',
+    '{"businesses": 1, "ai_messages_per_day": 10, "business_ideas_total": 3, "storage_mb": 100}',
     1
   ),
   (
@@ -122,7 +122,7 @@ INSERT INTO public.subscription_plans (name, slug, description, price_rwf, inter
     5000,
     'monthly',
     '["Business discovery (unlimited)", "Full market research", "3 business profiles", "AI advisor (100 messages/day)", "Business plan generator", "Financial calculator", "Email support"]',
-    '{"businesses": 3, "ai_messages_per_day": 100, "business_ideas_per_month": -1, "storage_mb": 1000}',
+    '{"businesses": 3, "ai_messages_per_day": 100, "business_ideas_total": -1, "storage_mb": 1000}',
     2
   ),
   (
@@ -132,7 +132,7 @@ INSERT INTO public.subscription_plans (name, slug, description, price_rwf, inter
     15000,
     'monthly',
     '["Everything in Starter", "10 business profiles", "Competitor analysis", "Advanced financial forecasts", "AI advisor (500 messages/day)", "Business management (sales, inventory)", "Priority support", "PDF export"]',
-    '{"businesses": 10, "ai_messages_per_day": 500, "business_ideas_per_month": -1, "storage_mb": 10000}',
+    '{"businesses": 10, "ai_messages_per_day": 500, "business_ideas_total": -1, "storage_mb": 10000}',
     3
   ),
   (
@@ -142,7 +142,7 @@ INSERT INTO public.subscription_plans (name, slug, description, price_rwf, inter
     40000,
     'monthly',
     '["Everything in Professional", "Unlimited businesses", "Team collaboration", "Research API access", "Custom AI training data", "Dedicated account manager", "24/7 priority support", "White-label reports"]',
-    '{"businesses": -1, "ai_messages_per_day": -1, "business_ideas_per_month": -1, "storage_mb": 100000}',
+    '{"businesses": -1, "ai_messages_per_day": -1, "business_ideas_total": -1, "storage_mb": 100000}',
     4
   )
 ON CONFLICT (slug) DO UPDATE SET

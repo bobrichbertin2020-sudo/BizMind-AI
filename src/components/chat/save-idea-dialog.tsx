@@ -12,6 +12,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { saveIdea } from "@/app/dashboard/ideas/actions";
+import { createClient } from "@/lib/supabase/client";
+import { getPlanUsage, ideaLimitText, isUnlimited } from "@/lib/billing/limits";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import Link from "next/link";
 import type { IdeaDraft } from "@/app/api/ideas/extract/route";
 
 type Form = {
@@ -53,24 +57,41 @@ export function SaveIdeaDialog({ open, onOpenChange, conversationId, onSaved }: 
   const [form, setForm] = useState<Form>(empty);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [blocked, setBlocked] = useState<string | null>(null);
+  const [ideasLeft, setIdeasLeft] = useState<number | null>(null);
 
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
     setLoading(true);
     setForm(empty);
-    fetch("/api/ideas/extract", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ conversationId }),
-    })
-      .then(async (r) => {
-        const json = (await r.json()) as { draft?: IdeaDraft; error?: string };
+    setBlocked(null);
+    setIdeasLeft(null);
+    (async () => {
+      // Plan check first: no AI draft if the idea couldn't be saved anyway
+      const plan = await getPlanUsage(createClient());
+      if (cancelled) return;
+      const reason = plan ? ideaLimitText(plan) : null;
+      if (reason) { setBlocked(reason); setLoading(false); return; }
+      if (plan && !isUnlimited(plan.limits.business_ideas_total)) {
+        setIdeasLeft(plan.limits.business_ideas_total - plan.usage.business_ideas_total);
+      }
+      try {
+        const r = await fetch("/api/ideas/extract", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ conversationId }),
+        });
+        const json = (await r.json()) as { draft?: IdeaDraft; error?: string; code?: string };
+        if (json.code === "plan_limit") { if (!cancelled) setBlocked(json.error ?? "No ideas left on your plan"); return; }
         if (!r.ok || !json.draft) throw new Error(json.error ?? "Couldn't read the idea");
         if (!cancelled) setForm(fromDraft(json.draft));
-      })
-      .catch((e: Error) => !cancelled && toast.error(`${e.message} — you can fill it in yourself.`))
-      .finally(() => !cancelled && setLoading(false));
+      } catch (e) {
+        if (!cancelled) toast.error(`${(e as Error).message} — you can fill it in yourself.`);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
     return () => { cancelled = true; };
   }, [open, conversationId]);
 
@@ -93,7 +114,10 @@ export function SaveIdeaDialog({ open, onOpenChange, conversationId, onSaved }: 
       conversation_id: conversationId,
     });
     setSaving(false);
-    if (!r.ok) return toast.error(r.error);
+    if (!r.ok) {
+      if (r.code === "plan_limit") { setBlocked(r.error); return; }
+      return toast.error(r.error);
+    }
 
     onSaved(r.id!);
     onOpenChange(false);
@@ -114,7 +138,16 @@ export function SaveIdeaDialog({ open, onOpenChange, conversationId, onSaved }: 
           </DialogDescription>
         </DialogHeader>
 
-        {loading ? (
+        {blocked ? (
+          <Alert variant="warning">
+            <AlertDescription className="space-y-3">
+              <p>{blocked}</p>
+              <p className="text-xs">Your saved ideas stay in My Ideas, and you can keep chatting with BizMind.</p>
+              <Link href="/dashboard/subscription" onClick={() => onOpenChange(false)}
+                className="inline-block py-1 font-medium underline underline-offset-4">See plans →</Link>
+            </AlertDescription>
+          </Alert>
+        ) : loading ? (
           <div className="flex flex-col items-center gap-3 py-12 text-sm text-muted-foreground">
             <Loader2 className="h-6 w-6 animate-spin" /> Reading your chat…
           </div>
@@ -165,7 +198,12 @@ export function SaveIdeaDialog({ open, onOpenChange, conversationId, onSaved }: 
 
         <DialogFooter className="gap-2">
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button onClick={onSave} disabled={loading || saving || form.title.trim().length < 2}>
+          {ideasLeft !== null && !blocked && (
+            <p className="text-xs text-muted-foreground sm:mr-auto sm:self-center">
+              {ideasLeft === 1 ? "This is the last business idea on your plan." : `${ideasLeft} business ideas left on your plan.`}
+            </p>
+          )}
+          <Button onClick={onSave} disabled={!!blocked || loading || saving || form.title.trim().length < 2}>
             {saving && <Loader2 className="h-4 w-4 animate-spin" />} Save idea
           </Button>
         </DialogFooter>

@@ -6,7 +6,7 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import type { IdeaStatus, Json } from "@/types/database";
 
-export type IdeaActionResult = { ok: true; id?: string } | { ok: false; error: string };
+export type IdeaActionResult = { ok: true; id?: string } | { ok: false; error: string; code?: "plan_limit" };
 
 const money = z.preprocess(
   (v) => (v === "" || v === null || v === undefined ? null : Number(String(v).replace(/[^\d.]/g, ""))),
@@ -66,7 +66,11 @@ export async function saveIdea(input: IdeaInput): Promise<IdeaActionResult> {
     next_steps: v.next_steps as Json,
     risks: v.risks as Json,
   }).select("id").single();
-  if (error) return { ok: false, error: error.message };
+  if (error) {
+    return error.hint?.startsWith("plan_limit:")
+      ? { ok: false, error: error.message, code: "plan_limit" }
+      : { ok: false, error: error.message };
+  }
 
   if (v.conversation_id) {
     await supabase.from("ai_conversations").update({ idea_id: data.id }).eq("id", v.conversation_id);

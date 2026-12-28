@@ -228,7 +228,7 @@ export default async function AdminBillingPage({ searchParams }: {
                         defaultValue={Array.isArray(plan?.features) ? (plan!.features as string[]).join("\n") : ""} /></div>
                     <div className="space-y-1"><Label className="text-xs">Limits (JSON)</Label>
                       <Textarea name="limits" rows={3} className="font-mono text-xs"
-                        defaultValue={plan ? JSON.stringify(plan.limits, null, 2) : '{\n  "businesses": 1,\n  "ai_messages_per_month": 50\n}'} /></div>
+                        defaultValue={plan ? JSON.stringify(plan.limits, null, 2) : '{\n  "businesses": 1,\n  "ai_messages_per_day": 10,\n  "business_ideas_total": 3\n}'} /></div>
                     <div className="flex gap-2">
                       <Button type="reset" size="sm" variant="outline">{plan ? "Cancel changes" : "Clear"}</Button>
                       <SubmitButton size="sm">{plan ? "Save plan" : "Create plan"}</SubmitButton>

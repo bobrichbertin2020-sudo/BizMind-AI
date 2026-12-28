@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { completeJson, friendlyAiError } from "@/lib/ai/llm";
 import { FALLBACK_EXTRACTOR_PROMPT, getAiConfig } from "@/lib/ai/config";
 import { runAi } from "@/lib/ai/router";
+import { getPlanUsage, ideaLimitText } from "@/lib/billing/limits";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -46,6 +47,11 @@ export async function POST(request: Request) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Please sign in again" }, { status: 401 });
+
+  // No ideas left on the plan: don't spend an AI call drafting one that can't be saved
+  const plan = await getPlanUsage(supabase);
+  const blocked = plan ? ideaLimitText(plan) : null;
+  if (blocked) return NextResponse.json({ error: blocked, code: "plan_limit" }, { status: 403 });
 
   const body = z.object({ conversationId: z.string().uuid() }).safeParse(await request.json().catch(() => null));
   if (!body.success) return NextResponse.json({ error: "Invalid request" }, { status: 400 });

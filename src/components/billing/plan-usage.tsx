@@ -2,10 +2,11 @@ import Link from "next/link";
 import { Gauge } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
-import { LIMIT_KEYS, LIMIT_LABELS, isUnlimited, type PlanUsage } from "@/lib/billing/limits";
+import { LIMIT_LABELS, isUnlimited, visibleLimitKeys, type PlanUsage } from "@/lib/billing/limits";
 
 /** "7 of 10 AI messages today" meters for the user's plan. */
 export function PlanUsageCard({ plan, showUpgradeLink = true }: { plan: PlanUsage; showUpgradeLink?: boolean }) {
+  const keys = visibleLimitKeys(plan);
   return (
     <Card>
       <CardHeader className="pb-3">
@@ -16,11 +17,13 @@ export function PlanUsageCard({ plan, showUpgradeLink = true }: { plan: PlanUsag
         <CardDescription className="text-xs">
           {plan.isStaff
             ? "Staff accounts have no limits."
-            : "Daily counts reset at midnight and monthly counts on the 1st (Rwanda time)."}
+            : !isUnlimited(plan.limits.business_ideas_total)
+              ? "AI messages reset at midnight (Rwanda time). Business ideas are a one-time allowance on this plan: upgrade for unlimited ideas."
+              : "Daily counts reset at midnight and monthly counts on the 1st (Rwanda time)."}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        {LIMIT_KEYS.map((key) => {
+        {keys.map((key) => {
           const limit = plan.limits[key];
           const used = plan.usage[key];
           const unlimited = isUnlimited(limit);
@@ -43,7 +46,7 @@ export function PlanUsageCard({ plan, showUpgradeLink = true }: { plan: PlanUsag
             </div>
           );
         })}
-        {showUpgradeLink && !plan.isStaff && LIMIT_KEYS.some((k) => !isUnlimited(plan.limits[k]) && plan.usage[k] >= plan.limits[k]) && (
+        {showUpgradeLink && !plan.isStaff && keys.some((k) => !isUnlimited(plan.limits[k]) && plan.usage[k] >= plan.limits[k]) && (
           <Link href="/dashboard/subscription" className="inline-block py-1 text-sm font-medium text-brand-600 underline-offset-4 hover:underline">
             Upgrade for higher limits →
           </Link>

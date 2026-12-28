@@ -3,15 +3,16 @@ import type { Database } from "@/types/database";
 
 /**
  * Subscription plan limits. The limits themselves live in subscription_plans.limits
- * (edited in Admin → Billing). The database enforces them (migration 023):
+ * (edited in Admin → Billing). The database enforces them (migrations 023, 025):
  *   - businesses / business_ideas: insert triggers refuse anything over the limit
+ *   - business_ideas_total is lifetime: a counter that deleting ideas never lowers
  *   - ai_messages_per_day: checked by /api/chat before it answers
  * -1 means unlimited; staff are always unlimited.
  */
 
 type Client = SupabaseClient<Database>;
 
-export const LIMIT_KEYS = ["ai_messages_per_day", "businesses", "business_ideas_per_month"] as const;
+export const LIMIT_KEYS = ["ai_messages_per_day", "businesses", "business_ideas_total", "business_ideas_per_month"] as const;
 export type LimitKey = (typeof LIMIT_KEYS)[number];
 
 export type PlanUsage = {
@@ -25,7 +26,8 @@ export type PlanUsage = {
 export const LIMIT_LABELS: Record<LimitKey, { label: string; period: string }> = {
   ai_messages_per_day: { label: "AI messages", period: "today" },
   businesses: { label: "Business profiles", period: "" },
-  business_ideas_per_month: { label: "Saved ideas", period: "this month" },
+  business_ideas_total: { label: "Business ideas", period: "in total" },
+  business_ideas_per_month: { label: "Business ideas", period: "this month" },
 };
 
 /** Plan + usage for the signed-in user, or null when signed out / unavailable. */
@@ -52,10 +54,34 @@ export async function getPlanUsage(client: Client): Promise<PlanUsage | null> {
 
 export const isUnlimited = (limit: number) => limit < 0;
 
+/**
+ * Rows to show in usage meters. Ideas can be limited for life (Free) and/or per month;
+ * show whichever applies, or the lifetime total as "unlimited" when neither does.
+ */
+export function visibleLimitKeys(p: PlanUsage): LimitKey[] {
+  const ideaKeys = (["business_ideas_total", "business_ideas_per_month"] as const).filter((k) => !isUnlimited(p.limits[k]));
+  return ["ai_messages_per_day", "businesses", ...(ideaKeys.length ? ideaKeys : (["business_ideas_total"] as const))];
+}
+
 /** True when the user can't do one more of `key`. */
 export function atLimit(p: PlanUsage, key: LimitKey): boolean {
   const limit = p.limits[key];
   return !isUnlimited(limit) && p.usage[key] >= limit;
+}
+
+/** Why the user can't save another business idea, or null if they can. */
+export function ideaLimitText(p: PlanUsage): string | null {
+  if (atLimit(p, "business_ideas_total")) {
+    const n = p.limits.business_ideas_total;
+    return `Your ${p.planName} plan includes ${n} business idea${n === 1 ? "" : "s"} in total, and you've used ${n === 1 ? "it" : "them all"}. ` +
+      "Upgrade to a paid plan for unlimited ideas.";
+  }
+  if (atLimit(p, "business_ideas_per_month")) {
+    const n = p.limits.business_ideas_per_month;
+    return `Your ${p.planName} plan allows ${n} saved business idea${n === 1 ? "" : "s"} a month, and you've used ${n === 1 ? "it" : "them all"}. ` +
+      "Upgrade your plan to save more.";
+  }
+  return null;
 }
 
 export function dailyMessageLimitText(p: PlanUsage): string {
