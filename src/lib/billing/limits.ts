@@ -19,6 +19,11 @@ export type PlanUsage = {
   planSlug: string;
   planName: string;
   isStaff: boolean;
+  /** End of the paid period (null on Free) and whether it's in the 3-day grace period */
+  expiresAt: string | null;
+  inGrace: boolean;
+  /** Whole days until expiresAt (negative in the grace period), worked out when loaded */
+  daysLeft: number | null;
   limits: Record<LimitKey, number>;
   usage: Record<LimitKey, number>;
 };
@@ -38,7 +43,7 @@ export async function getPlanUsage(client: Client): Promise<PlanUsage | null> {
     return null;
   }
   const d = data as {
-    plan_slug?: string; plan_name?: string; is_staff?: boolean;
+    plan_slug?: string; plan_name?: string; is_staff?: boolean; expires_at?: string | null; in_grace?: boolean;
     limits?: Record<string, number>; usage?: Record<string, number>;
   };
   const pick = (o: Record<string, number> | undefined, fallback: number) =>
@@ -47,6 +52,9 @@ export async function getPlanUsage(client: Client): Promise<PlanUsage | null> {
     planSlug: d.plan_slug ?? "free",
     planName: d.plan_name ?? "Free",
     isStaff: !!d.is_staff,
+    expiresAt: d.expires_at ?? null,
+    daysLeft: d.expires_at ? Math.ceil((new Date(d.expires_at).getTime() - Date.now()) / 86400_000) : null,
+    inGrace: !!d.in_grace,
     limits: pick(d.limits, -1),
     usage: pick(d.usage, 0),
   };

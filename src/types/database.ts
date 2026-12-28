@@ -806,6 +806,12 @@ export interface Database {
           phone_number: string | null;
           idempotency_key: string;
           metadata: Json;
+          plan_id: string | null;
+          environment: string | null;
+          expires_at: string | null;
+          failure_reason: string | null;
+          completed_at: string | null;
+          checked_at: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -813,6 +819,10 @@ export interface Database {
           id?: string;
           user_id: string;
           subscription_id?: string | null;
+          plan_id?: string | null;
+          environment?: string | null;
+          expires_at?: string | null;
+          failure_reason?: string | null;
           amount: number;
           currency?: string;
           status?: PaymentStatus;
@@ -827,7 +837,55 @@ export interface Database {
         Update: {
           status?: PaymentStatus;
           provider_reference?: string | null;
+          subscription_id?: string | null;
+          failure_reason?: string | null;
+          expires_at?: string | null;
+          checked_at?: string | null;
+          completed_at?: string | null;
           metadata?: Json;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      payment_providers: {
+        Row: {
+          provider: string;
+          display_name: string;
+          enabled: boolean;
+          environment: string;
+          receiving_number: string | null;
+          receiving_name: string | null;
+          config: Json;
+          secrets_encrypted: string | null;
+          secrets_hint: Json;
+          secrets_updated_at: string | null;
+          updated_by: string | null;
+          updated_at: string;
+        };
+        Insert: {
+          provider: string;
+          display_name: string;
+          enabled?: boolean;
+          environment?: string;
+          receiving_number?: string | null;
+          receiving_name?: string | null;
+          config?: Json;
+          secrets_encrypted?: string | null;
+          secrets_hint?: Json;
+          secrets_updated_at?: string | null;
+          updated_by?: string | null;
+        };
+        Update: {
+          display_name?: string;
+          enabled?: boolean;
+          environment?: string;
+          receiving_number?: string | null;
+          receiving_name?: string | null;
+          config?: Json;
+          secrets_encrypted?: string | null;
+          secrets_hint?: Json;
+          secrets_updated_at?: string | null;
+          updated_by?: string | null;
           updated_at?: string;
         };
         Relationships: [];
@@ -1691,6 +1749,14 @@ export interface Database {
       get_active_ai_config: {
         Args: { p_prompt_type: string };
         Returns: Json;
+      };
+      complete_payment: {
+        Args: { p_payment_id: string; p_reported_amount: number; p_financial_id?: string; p_manual_by?: string; p_note?: string };
+        Returns: Json;
+      };
+      available_payment_providers: {
+        Args: Record<string, never>;
+        Returns: { provider: string; display_name: string; environment: string }[];
       };
       my_plan_usage: {
         Args: Record<string, never>;

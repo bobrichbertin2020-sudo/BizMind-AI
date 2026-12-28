@@ -116,6 +116,25 @@ export function DashboardOverview({
         <StatCard title="Advisor Chats" value={conversationCount} description="started" icon={MessageSquare} />
       </div>
 
+      {planUsage?.expiresAt && planUsage.planSlug !== "free" && (() => {
+        const days = planUsage.daysLeft ?? 0;
+        if (!planUsage.inGrace && days > 3) return null;
+        return (
+          <Card className={planUsage.inGrace ? "border-destructive/50" : "border-amber-300 dark:border-amber-800"}>
+            <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-sm">
+                {planUsage.inGrace
+                  ? `Your ${planUsage.planName} plan has ended. Renew within 3 days of ${formatDate(planUsage.expiresAt)} to keep your limits.`
+                  : `Your ${planUsage.planName} plan ends in ${days} day${days === 1 ? "" : "s"} (${formatDate(planUsage.expiresAt)}).`}
+              </p>
+              <Link href="/dashboard/subscription" className="sm:shrink-0">
+                <Button size="sm" className="w-full sm:w-auto">Renew {planUsage.planName}</Button>
+              </Link>
+            </CardContent>
+          </Card>
+        );
+      })()}
+
       {planUsage && <PlanUsageCard plan={planUsage} />}
 
       {/* Quick Actions */}

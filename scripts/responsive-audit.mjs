@@ -88,7 +88,7 @@ function routes(ids) {
     "/dashboard/plans", "/dashboard/reports", "/dashboard/settings", "/dashboard/subscription", "/dashboard/discover", "/dashboard/advisor",
     "/onboarding"].map((p) => ({ path: p, as: "user" }));
   const admin = ["/admin", "/admin/ai", "/admin/ai?tab=prompts", "/admin/ai?tab=releases", "/admin/ai?tab=proposals", "/admin/users", "/admin/businesses",
-    "/admin/billing", "/admin/research", "/admin/reference", "/admin/audit"].map((p) => ({ path: p, as: "admin" }));
+    "/admin/billing", "/admin/billing?tab=payments", "/admin/billing?tab=providers", "/admin/research", "/admin/reference", "/admin/audit"].map((p) => ({ path: p, as: "admin" }));
   return [...pub, ...user, ...admin].filter((r) => !only || r.path.includes(only));
 }
 
@@ -132,7 +132,12 @@ function inspect(phone) {
     .filter(visible)
     // a link wrapped around a button is tapped through the button, which is measured on its own
     .filter((el) => !(el.matches("a") && el.querySelector("button")))
-    .filter((el) => { const r = el.getBoundingClientRect(); return (r.height < 36 || r.width < 36) && !el.closest("p, li, td"); })
+    .filter((el) => {
+      // A tick box inside a big enough <label>: tapping anywhere on the label works
+      const target = el.matches("input[type=checkbox]") && el.closest("label") ? el.closest("label") : el;
+      const r = target.getBoundingClientRect();
+      return (r.height < 36 || (r.width < 36 && target === el)) && !el.closest("p, li, td");
+    })
     .map(label) : [];
   // Areas that scroll sideways (the dashboard scrolls inside <main>, so the page itself never does).
   // Tables and code blocks are meant to scroll; anything else is a layout problem.

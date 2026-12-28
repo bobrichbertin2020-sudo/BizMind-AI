@@ -1,6 +1,12 @@
 import { requireStaffPage } from "@/lib/admin/auth";
 import { can } from "@/lib/admin/permissions";
 import { savePlan, setPaymentStatus, updateSubscription } from "../actions";
+import { markPaymentPaid, recheckPayment } from "../payment-actions";
+import { PaymentProviders, type ProviderCardRow } from "@/components/admin/payment-providers";
+import { secretsKeyConfigured } from "@/lib/payments/crypto";
+import { PROVIDER_FIELDS, type ConfigurableProvider } from "@/lib/payments/fields";
+import { callbackUrl, type ProviderRow } from "@/lib/payments/service";
+import { maskPhone } from "@/lib/payments/phone";
 import { ActionForm, NativeSelect, SubmitButton } from "@/components/admin/action-form";
 import { EmptyRow, LinkTabs, PageHeader, Pager, StatusBadge } from "@/components/admin/ui";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -19,6 +25,25 @@ export const metadata = { title: "Billing & Plans" };
 const PAGE_SIZE = 25;
 const SUB_STATUSES: SubscriptionStatus[] = ["ACTIVE", "TRIAL", "PAST_DUE", "INACTIVE", "CANCELLED"];
 const PAY_STATUSES: PaymentStatus[] = ["PENDING", "COMPLETED", "FAILED", "REFUNDED", "CANCELLED"];
+const PROVIDER_LABEL: Record<string, string> = { MTN_MOMO: "MTN MoMo", AIRTEL_MONEY: "Airtel Money", TEST: "Test" };
+
+/** Money received (completed, real networks only): today (Rwanda time), last 7 and 30 days. */
+async function loadRevenue(supabase: Awaited<ReturnType<typeof requireStaffPage>>["supabase"]) {
+  const now = Date.now();
+  const { data: done } = await supabase.from("payments").select("amount, provider, completed_at, created_at")
+    .eq("status", "COMPLETED").neq("provider", "TEST").gte("created_at", new Date(now - 30 * 86400_000).toISOString()).limit(5000);
+  const kigaliToday = new Date(new Date(now + 2 * 3600_000).toISOString().slice(0, 10) + "T00:00:00+02:00").getTime();
+  const windows = [
+    { label: "Today", from: kigaliToday },
+    { label: "Last 7 days", from: now - 7 * 86400_000 },
+    { label: "Last 30 days", from: now - 30 * 86400_000 },
+  ];
+  return windows.map((w) => {
+    const rows = (done ?? []).filter((p) => new Date(p.completed_at ?? p.created_at).getTime() >= w.from);
+    const sum = (prov?: string) => rows.filter((p) => !prov || p.provider === prov).reduce((a, p) => a + Number(p.amount), 0);
+    return { label: w.label, total: sum(), mtn: sum("MTN_MOMO"), airtel: sum("AIRTEL_MONEY"), count: rows.length };
+  });
+}
 
 type SubRow = Subscription & { subscription_plans: { name: string; price_rwf: number } | null };
 
@@ -32,7 +57,7 @@ export default async function AdminBillingPage({ searchParams }: {
     { id: "subscriptions", label: "Subscriptions" },
     { id: "payments", label: "Payments" },
     { id: "plans", label: "Plans" },
-    ...(canManage ? [{ id: "webhooks", label: "Webhook events" }] : []),
+    ...(canManage ? [{ id: "providers", label: "Payment settings" }, { id: "webhooks", label: "Webhook events" }] : []),
   ];
   const tab = tabs.some((t) => t.id === sp.tab) ? sp.tab! : "subscriptions";
   const page = Math.max(1, parseInt(sp.page ?? "1", 10) || 1);
@@ -42,6 +67,8 @@ export default async function AdminBillingPage({ searchParams }: {
   let payments: Payment[] = [];
   let plans: SubscriptionPlan[] = [];
   let webhooks: PaymentWebhookEvent[] = [];
+  let providers: ProviderCardRow[] = [];
+  let revenue: { label: string; total: number; mtn: number; airtel: number; count: number }[] = [];
   let total = 0;
   let loadError: string | null = null;
 
@@ -61,6 +88,21 @@ export default async function AdminBillingPage({ searchParams }: {
     const { data, count, error } = await query;
     payments = (data ?? []) as Payment[];
     total = count ?? 0;
+    loadError = error?.message ?? null;
+
+    revenue = await loadRevenue(supabase);
+  } else if (tab === "providers") {
+    const { data, error } = await supabase.from("payment_providers")
+      .select("provider, display_name, enabled, environment, receiving_number, receiving_name, config, secrets_hint, secrets_updated_at, updated_at")
+      .order("provider");
+    const order = { MTN_MOMO: 1, AIRTEL_MONEY: 2, TEST: 3 } as Record<string, number>;
+    providers = ((data ?? []) as unknown as Omit<ProviderRow, "secrets_encrypted">[])
+      .sort((a, b) => (order[a.provider] ?? 9) - (order[b.provider] ?? 9))
+      .map((p) => ({
+        ...p,
+        config: (p.config ?? {}) as Record<string, string>,
+        secrets_hint: (p.secrets_hint ?? {}) as Record<string, string>,
+      }));
     loadError = error?.message ?? null;
   } else if (tab === "plans") {
     const { data, error } = await supabase.from("subscription_plans").select("*").order("sort_order");
@@ -149,6 +191,33 @@ export default async function AdminBillingPage({ searchParams }: {
       )}
 
       {tab === "payments" && (
+        <div className="grid gap-3 sm:grid-cols-3">
+          {revenue.map((w) => (
+            <Card key={w.label}>
+              <CardContent className="p-4">
+                <p className="text-xs text-muted-foreground">{w.label}</p>
+                <p className="mt-1 text-xl font-bold tabular-nums">{formatCurrency(w.total)}</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  MTN {formatCurrency(w.mtn)} · Airtel {formatCurrency(w.airtel)} · {w.count} payment{w.count === 1 ? "" : "s"}
+                </p>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      {tab === "providers" && (
+        <PaymentProviders
+          rows={providers}
+          keyConfigured={secretsKeyConfigured()}
+          callbackUrls={{ MTN_MOMO: callbackUrl("MTN_MOMO"), AIRTEL_MONEY: callbackUrl("AIRTEL_MONEY") }}
+          envKeys={Object.fromEntries((["MTN_MOMO", "AIRTEL_MONEY"] as ConfigurableProvider[]).map((prov) => [
+            prov, PROVIDER_FIELDS[prov].secrets.filter((f) => !!process.env[f.env]?.trim()).map((f) => f.key),
+          ]))}
+        />
+      )}
+
+      {tab === "payments" && (
         <Card><CardContent className="p-0">
           <Table>
             <TableHeader><TableRow>
@@ -163,20 +232,41 @@ export default async function AdminBillingPage({ searchParams }: {
                 <TableRow key={p.id}>
                   <TableCell className="text-sm">
                     {names.get(p.user_id) ?? p.user_id.slice(0, 8)}
-                    {p.phone_number && <p className="text-xs text-muted-foreground">{p.phone_number}</p>}
+                    {p.phone_number && <p className="text-xs text-muted-foreground">{maskPhone(p.phone_number)}</p>}
                   </TableCell>
                   <TableCell className="text-right tabular-nums text-sm">{formatCurrency(Number(p.amount), p.currency)}</TableCell>
-                  <TableCell className="text-sm">{p.provider}</TableCell>
+                  <TableCell className="text-sm">
+                    {PROVIDER_LABEL[p.provider] ?? p.provider}
+                    {p.environment === "sandbox" && p.provider !== "TEST" && <p className="text-[11px] text-muted-foreground">sandbox</p>}
+                  </TableCell>
                   <TableCell className="font-mono text-xs">{p.provider_reference ?? "—"}</TableCell>
                   <TableCell className="text-sm whitespace-nowrap">{formatDate(p.created_at)}</TableCell>
-                  <TableCell><StatusBadge status={p.status} /></TableCell>
+                  <TableCell>
+                    <StatusBadge status={p.status} />
+                    {p.failure_reason && <p className="mt-1 max-w-[220px] text-xs text-muted-foreground">{p.failure_reason}</p>}
+                  </TableCell>
                   {canManage && (
-                    <TableCell className="text-right">
+                    <TableCell className="text-right space-y-1">
+                      {(p.status === "PENDING" || p.status === "FAILED") && (
+                        <div className="flex flex-wrap justify-end gap-1">
+                          {p.provider_reference && (
+                            <ActionForm action={recheckPayment}>
+                              <input type="hidden" name="payment_id" value={p.id} />
+                              <SubmitButton size="sm" variant="outline" className="h-8 px-2 text-xs">Check again</SubmitButton>
+                            </ActionForm>
+                          )}
+                          <ActionForm action={markPaymentPaid}
+                            promptReason="How did you confirm this payment? (e.g. MoMo transaction ID seen in the merchant portal). This activates the user's plan.">
+                            <input type="hidden" name="payment_id" value={p.id} />
+                            <SubmitButton size="sm" variant="outline" className="h-8 px-2 text-xs">Mark as paid</SubmitButton>
+                          </ActionForm>
+                        </div>
+                      )}
                       <ActionForm action={setPaymentStatus} className="flex items-center justify-end gap-1"
                         promptReason="Note for the audit log (e.g. MoMo transaction ID checked)">
                         <input type="hidden" name="payment_id" value={p.id} />
                         <NativeSelect name="status" defaultValue={p.status} className="h-8 text-xs">
-                          {PAY_STATUSES.map((st) => <option key={st} value={st}>{st}</option>)}
+                          {PAY_STATUSES.filter((st) => st !== "COMPLETED" || p.status === "COMPLETED").map((st) => <option key={st} value={st}>{st}</option>)}
                         </NativeSelect>
                         <SubmitButton size="sm" variant="outline" className="h-8 px-2 text-xs">Save</SubmitButton>
                       </ActionForm>
@@ -270,7 +360,7 @@ export default async function AdminBillingPage({ searchParams }: {
         </CardContent></Card>
       )}
 
-      {tab !== "plans" && (
+      {tab !== "plans" && tab !== "providers" && (
         <Pager base="/admin/billing" page={page} pageSize={PAGE_SIZE} total={total}
           params={{ tab, status: sp.status }} />
       )}

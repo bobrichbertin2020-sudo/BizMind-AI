@@ -153,7 +153,9 @@ export async function setPaymentStatus(fd: FormData): Promise<ActionResult> {
   try {
     const id = uuid.parse(str(fd, "payment_id"));
     const status = z.enum(PAYMENT_STATUSES).parse(str(fd, "status"));
-    const note = optStr(fd, "note");
+    const note = optStr(fd, "reason") ?? optStr(fd, "note");
+    // Completing a payment must also activate the plan and write the invoice
+    if (status === "COMPLETED") return { ok: false, error: "Use \"Mark as paid\" to complete a payment: it also activates the plan" };
 
     const { error: dbError } = await ctx.supabase.from("payments").update({ status }).eq("id", id);
     if (dbError) return fail(dbError);

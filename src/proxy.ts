@@ -52,12 +52,15 @@ export async function proxy(request: NextRequest) {
   );
 
   // API calls get a JSON 401 (the app shows "Please sign in again"), not an HTML login page
-  // Scheduled jobs authenticate with CRON_SECRET inside the route, not with a session
-  if (!user && pathname.startsWith("/api/") && !pathname.startsWith("/api/cron/")) {
+  // Scheduled jobs authenticate with CRON_SECRET inside the route, not with a session.
+  // MTN/Airtel payment notifications come without a session; the route re-checks every
+  // payment with the network's API, so the message itself is never trusted.
+  const noSessionApi = pathname.startsWith("/api/cron/") || pathname.startsWith("/api/payments/callback/");
+  if (!user && pathname.startsWith("/api/") && !noSessionApi) {
     return NextResponse.json({ error: "Your session expired. Please sign in again." }, { status: 401 });
   }
 
-  if (!user && !isPublicRoute && !pathname.startsWith("/api/cron/")) {
+  if (!user && !isPublicRoute && !noSessionApi) {
     const redirectUrl = request.nextUrl.clone();
     redirectUrl.pathname = "/auth/login";
     redirectUrl.searchParams.set("redirectedFrom", pathname);
