@@ -7,11 +7,11 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
-import { Eye, EyeOff, KeyRound, Loader2 } from "lucide-react";
+import { KeyRound, Loader2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { friendlyAuthError, LINK_ERROR_MESSAGES, readAuthHashError } from "@/lib/auth/email-links";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Label } from "@/components/ui/label";
 
 const schema = z.object({
@@ -28,7 +28,6 @@ const schema = z.object({
 
 export default function ResetPasswordPage() {
   const router = useRouter();
-  const [showPassword, setShowPassword] = useState(false);
   // checking → the reset link signed the user in (ready) or it didn't (invalid)
   const [linkState, setLinkState] = useState<"checking" | "ready" | "invalid">("checking");
   const [linkProblem, setLinkProblem] = useState<string>("link_expired");
@@ -103,22 +102,12 @@ export default function ResetPasswordPage() {
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
         <div className="space-y-1.5">
           <Label htmlFor="password">New password</Label>
-          <div className="relative">
-            <Input
-              id="password"
-              type={showPassword ? "text" : "password"}
-              placeholder="••••••••"
-              className="pr-10"
-              {...register("password")}
-            />
-            <button
-              type="button"
-              className="absolute right-1 top-1/2 -translate-y-1/2 h-9 w-9 flex items-center justify-center rounded-md text-muted-foreground hover:text-foreground" aria-label="Show or hide password"
-              onClick={() => setShowPassword(!showPassword)}
-            >
-              {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-            </button>
-          </div>
+          <PasswordInput
+            id="password"
+            placeholder="••••••••"
+            autoComplete="new-password"
+            {...register("password")}
+          />
           {errors.password && (
             <p className="text-xs text-destructive">{errors.password.message}</p>
           )}
@@ -126,10 +115,10 @@ export default function ResetPasswordPage() {
 
         <div className="space-y-1.5">
           <Label htmlFor="confirmPassword">Confirm new password</Label>
-          <Input
+          <PasswordInput
             id="confirmPassword"
-            type="password"
             placeholder="••••••••"
+            autoComplete="new-password"
             {...register("confirmPassword")}
           />
           {errors.confirmPassword && (

@@ -7,7 +7,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
-import { Eye, EyeOff, Loader2, MailCheck, UserCheck } from "lucide-react";
+import { Loader2, MailCheck, UserCheck } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { authCallbackUrl, friendlyAuthError } from "@/lib/auth/email-links";
 import { ResendEmailButton } from "@/components/auth/resend-email-button";
@@ -15,6 +15,7 @@ import { GoogleButton, OrDivider } from "@/components/auth/google-button";
 import { VerifyCodeForm } from "@/components/auth/verify-code-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 
@@ -36,8 +37,6 @@ type FormValues = z.infer<typeof schema>;
 
 export default function RegisterPage() {
   const router = useRouter();
-  const [showPassword, setShowPassword] = useState(false);
-  const [showConfirm, setShowConfirm] = useState(false);
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [existing, setExisting] = useState<string | null>(null);
   // ?error=no_account: "Log in with Google" was used with an email that has no account yet
@@ -204,23 +203,12 @@ export default function RegisterPage() {
 
         <div className="space-y-1.5">
           <Label htmlFor="password">Password</Label>
-          <div className="relative">
-            <Input
-              id="password"
-              type={showPassword ? "text" : "password"}
-              placeholder="••••••••"
-              autoComplete="new-password"
-              className="pr-10"
-              {...register("password")}
-            />
-            <button
-              type="button"
-              className="absolute right-1 top-1/2 -translate-y-1/2 h-9 w-9 flex items-center justify-center rounded-md text-muted-foreground hover:text-foreground" aria-label="Show or hide password"
-              onClick={() => setShowPassword(!showPassword)}
-            >
-              {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-            </button>
-          </div>
+          <PasswordInput
+            id="password"
+            placeholder="••••••••"
+            autoComplete="new-password"
+            {...register("password")}
+          />
           {errors.password && (
             <p className="text-xs text-destructive">{errors.password.message}</p>
           )}
@@ -228,23 +216,12 @@ export default function RegisterPage() {
 
         <div className="space-y-1.5">
           <Label htmlFor="confirmPassword">Confirm password</Label>
-          <div className="relative">
-            <Input
-              id="confirmPassword"
-              type={showConfirm ? "text" : "password"}
-              placeholder="••••••••"
-              autoComplete="new-password"
-              className="pr-10"
-              {...register("confirmPassword")}
-            />
-            <button
-              type="button"
-              className="absolute right-1 top-1/2 -translate-y-1/2 h-9 w-9 flex items-center justify-center rounded-md text-muted-foreground hover:text-foreground" aria-label="Show or hide password"
-              onClick={() => setShowConfirm(!showConfirm)}
-            >
-              {showConfirm ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-            </button>
-          </div>
+          <PasswordInput
+            id="confirmPassword"
+            placeholder="••••••••"
+            autoComplete="new-password"
+            {...register("confirmPassword")}
+          />
           {errors.confirmPassword && (
             <p className="text-xs text-destructive">{errors.confirmPassword.message}</p>
           )}

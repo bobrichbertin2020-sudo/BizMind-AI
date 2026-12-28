@@ -7,7 +7,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
-import { Eye, EyeOff, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { isStaffRole } from "@/lib/admin/permissions";
 import { friendlyAuthError, LINK_ERROR_MESSAGES, readAuthHashError } from "@/lib/auth/email-links";
@@ -15,6 +15,7 @@ import { ResendEmailButton } from "@/components/auth/resend-email-button";
 import { GoogleButton, OrDivider } from "@/components/auth/google-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 
@@ -28,7 +29,6 @@ type FormValues = z.infer<typeof schema>;
 export function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [showPassword, setShowPassword] = useState(false);
   // Only allow same-site paths (blocks "//evil.com" style open redirects)
   const requested = searchParams.get("redirectedFrom");
   const redirectedFrom = requested && requested.startsWith("/") && !requested.startsWith("//") ? requested : null;
@@ -159,23 +159,12 @@ export function LoginForm() {
               Forgot password?
             </Link>
           </div>
-          <div className="relative">
-            <Input
-              id="password"
-              type={showPassword ? "text" : "password"}
-              placeholder="••••••••"
-              autoComplete="current-password"
-              className="pr-10"
-              {...register("password")}
-            />
-            <button
-              type="button"
-              className="absolute right-1 top-1/2 -translate-y-1/2 h-9 w-9 flex items-center justify-center rounded-md text-muted-foreground hover:text-foreground" aria-label="Show or hide password"
-              onClick={() => setShowPassword(!showPassword)}
-            >
-              {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-            </button>
-          </div>
+          <PasswordInput
+            id="password"
+            placeholder="••••••••"
+            autoComplete="current-password"
+            {...register("password")}
+          />
           {errors.password && (
             <p className="text-xs text-destructive">{errors.password.message}</p>
           )}
