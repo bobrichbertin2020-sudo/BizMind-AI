@@ -3,6 +3,7 @@ import { requireStaffPage } from "@/lib/admin/auth";
 import { can } from "@/lib/admin/permissions";
 import {
   activateModelVersion, activatePromptVersion, createModelVersion, createPromptVersion, reviewProposal,
+  rollbackRelease, runAiReviewNow,
 } from "../actions";
 import { ActionForm, NativeSelect, SubmitButton } from "@/components/admin/action-form";
 import { EmptyRow, LinkTabs, PageHeader, StatusBadge } from "@/components/admin/ui";
@@ -15,8 +16,15 @@ import { Textarea } from "@/components/ui/textarea";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatDate, formatRelativeTime, truncate } from "@/lib/utils";
 import type {
-  AiFeedback, AiModelVersion, AiPromptVersion, AiReleaseHistory, AiUpdateProposal,
+  AiEvaluationRun, AiFeedback, AiModelVersion, AiPromptVersion, AiReleaseHistory, AiUpdateProposal,
 } from "@/types/database";
+import { Badge } from "@/components/ui/badge";
+
+type EvalItem = {
+  question: string; current_answer: string; proposed_answer: string;
+  current_score: number; proposed_score: number; reason: string;
+};
+type EvalResults = { items?: EvalItem[]; current_avg?: number; proposed_avg?: number };
 
 export const metadata = { title: "AI Models & Prompts" };
 
@@ -24,10 +32,12 @@ export default async function AdminAiPage({ searchParams }: { searchParams: Prom
   const { supabase, profile } = await requireStaffPage("ai.view");
   const { tab: tabRaw } = await searchParams;
   const canManage = can(profile.role, "ai.manage");
+  const { count: pendingCount } = await supabase.from("ai_update_proposals")
+    .select("id", { count: "exact", head: true }).eq("status", "PENDING");
   const tabs = [
     { id: "models", label: "Model versions" },
     { id: "prompts", label: "Prompt versions" },
-    { id: "proposals", label: "Update proposals" },
+    { id: "proposals", label: "Update proposals", count: pendingCount ?? 0 },
     { id: "releases", label: "Release history" },
     ...(canManage ? [{ id: "feedback", label: "User feedback" }] : []),
   ];
@@ -43,6 +53,8 @@ export default async function AdminAiPage({ searchParams }: { searchParams: Prom
   let proposals: AiUpdateProposal[] = [];
   let releases: AiReleaseHistory[] = [];
   let feedback: AiFeedback[] = [];
+  const evalById = new Map<string, AiEvaluationRun>();
+  const promptById = new Map<string, Pick<AiPromptVersion, "id" | "name" | "content">>();
   let loadError = modelError?.message ?? null;
 
   if (tab === "prompts") {
@@ -55,11 +67,27 @@ export default async function AdminAiPage({ searchParams }: { searchParams: Prom
       .order("created_at", { ascending: false }).limit(100);
     proposals = (data ?? []) as AiUpdateProposal[];
     loadError ??= error?.message ?? null;
+    const evalIds = proposals.map((p) => p.eval_run_id).filter((x): x is string => !!x);
+    const promptIds = proposals.flatMap((p) => [
+      (p.current_version as { prompt_version_id?: string })?.prompt_version_id,
+      (p.proposed_version as { prompt_version_id?: string })?.prompt_version_id,
+    ]).filter((x): x is string => !!x);
+    const [{ data: evals }, { data: pv }] = await Promise.all([
+      evalIds.length ? supabase.from("ai_evaluation_runs").select("*").in("id", evalIds) : Promise.resolve({ data: [] }),
+      promptIds.length ? supabase.from("ai_prompt_versions").select("id, name, content").in("id", promptIds) : Promise.resolve({ data: [] }),
+    ]);
+    for (const e of (evals ?? []) as AiEvaluationRun[]) evalById.set(e.id, e);
+    for (const x of (pv ?? []) as Pick<AiPromptVersion, "id" | "name" | "content">[]) promptById.set(x.id, x);
   } else if (tab === "releases") {
     const { data, error } = await supabase.from("ai_release_history").select("*")
       .order("created_at", { ascending: false }).limit(100);
     releases = (data ?? []) as AiReleaseHistory[];
     loadError ??= error?.message ?? null;
+    const ids = releases.flatMap((r) => [r.prompt_version_id, r.previous_prompt_version_id]).filter((x): x is string => !!x);
+    if (ids.length) {
+      const { data: pv } = await supabase.from("ai_prompt_versions").select("id, name, content").in("id", ids);
+      for (const x of (pv ?? []) as Pick<AiPromptVersion, "id" | "name" | "content">[]) promptById.set(x.id, x);
+    }
   } else if (tab === "feedback") {
     const { data, error } = await supabase.from("ai_feedback").select("*")
       .order("created_at", { ascending: false }).limit(100);
@@ -238,52 +266,125 @@ export default async function AdminAiPage({ searchParams }: { searchParams: Prom
 
       {tab === "proposals" && (
         <div className="space-y-3">
+          <Card>
+            <CardContent className="p-4 flex flex-wrap items-center gap-3 text-sm">
+              <p className="flex-1 min-w-[260px] text-muted-foreground">
+                Every Monday BizMind reads answers users rated 👎, drafts a better prompt, tests it against the current one on the
+                same questions and puts the result here. Nothing changes until you approve it.
+              </p>
+              {canManage && (
+                <ActionForm action={runAiReviewNow} confirm="Run the AI review now? It uses about 12 AI requests.">
+                  <SubmitButton size="sm" variant="outline">Run review now</SubmitButton>
+                </ActionForm>
+              )}
+            </CardContent>
+          </Card>
           {proposals.length === 0 && (
             <Card><CardContent className="p-8 text-center text-sm text-muted-foreground">
-              No update proposals. Proposals are created by the evaluation pipeline when it finds a better model or prompt.
+              No update proposals yet. They appear when users rate answers 👎 and the weekly review finds an improvement.
             </CardContent></Card>
           )}
-          {proposals.map((p) => (
-            <Card key={p.id}>
-              <CardHeader className="pb-2">
-                <div className="flex items-center justify-between gap-2">
-                  <CardTitle className="text-sm font-mono">{p.proposal_type}</CardTitle>
-                  <StatusBadge status={p.status} />
-                </div>
-                <CardDescription>{formatRelativeTime(p.created_at)}</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-3 text-sm">
-                <div className="grid md:grid-cols-2 gap-3">
-                  <div><p className="text-xs font-semibold text-muted-foreground mb-1">Current</p>
-                    <pre className="text-[11px] bg-muted rounded p-2 overflow-auto">{JSON.stringify(p.current_version, null, 2)}</pre></div>
-                  <div><p className="text-xs font-semibold text-muted-foreground mb-1">Proposed</p>
-                    <pre className="text-[11px] bg-muted rounded p-2 overflow-auto">{JSON.stringify(p.proposed_version, null, 2)}</pre></div>
-                </div>
-                {!!p.improvements?.length && (
-                  <div><p className="text-xs font-semibold text-green-700 dark:text-green-400">Improvements</p>
-                    <ul className="list-disc pl-5 text-xs">{p.improvements.map((i) => <li key={i}>{i}</li>)}</ul></div>
-                )}
-                {!!p.risks?.length && (
-                  <div><p className="text-xs font-semibold text-destructive">Risks</p>
-                    <ul className="list-disc pl-5 text-xs">{p.risks.map((r) => <li key={r}>{r}</li>)}</ul></div>
-                )}
-                {canManage && p.status === "PENDING" && (
-                  <div className="flex gap-2">
-                    <ActionForm action={reviewProposal} promptReason="Reason for approving (optional)">
-                      <input type="hidden" name="proposal_id" value={p.id} />
-                      <input type="hidden" name="decision" value="APPROVED" />
-                      <SubmitButton size="sm">Approve</SubmitButton>
-                    </ActionForm>
-                    <ActionForm action={reviewProposal} promptReason="Reason for rejecting">
-                      <input type="hidden" name="proposal_id" value={p.id} />
-                      <input type="hidden" name="decision" value="REJECTED" />
-                      <SubmitButton size="sm" variant="outline">Reject</SubmitButton>
-                    </ActionForm>
+          {proposals.map((p) => {
+            const ev = p.eval_run_id ? evalById.get(p.eval_run_id) : undefined;
+            const res = (ev?.results ?? {}) as EvalResults;
+            const curId = (p.current_version as { prompt_version_id?: string })?.prompt_version_id;
+            const propId = (p.proposed_version as { prompt_version_id?: string })?.prompt_version_id;
+            const cur = curId ? promptById.get(curId) : undefined;
+            const prop = propId ? promptById.get(propId) : undefined;
+            const meta = p.current_version as { bad_ratings?: number; good_ratings?: number };
+            const better = ev?.passed;
+            return (
+              <Card key={p.id} className={p.status === "PENDING" ? "border-brand-300" : undefined}>
+                <CardHeader className="pb-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <CardTitle className="text-base">{p.title ?? p.proposal_type}</CardTitle>
+                    <div className="flex items-center gap-2">
+                      <Badge variant="outline" className="font-mono text-[10px]">{p.prompt_type ?? p.proposal_type}</Badge>
+                      <StatusBadge status={p.status} />
+                    </div>
                   </div>
-                )}
-              </CardContent>
-            </Card>
-          ))}
+                  <CardDescription>
+                    {p.origin === "manual" ? "Run by an admin" : "Weekly review"} · {formatRelativeTime(p.created_at)}
+                    {meta?.bad_ratings != null && <> · based on {meta.bad_ratings} 👎 ({meta.good_ratings ?? 0} 👍 for the current prompt)</>}
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4 text-sm">
+                  {p.summary && <p>{p.summary}</p>}
+
+                  {res.current_avg != null && (
+                    <div className="flex flex-wrap items-center gap-4 rounded-md border p-3">
+                      <div><p className="text-xs text-muted-foreground">Current prompt</p><p className="text-2xl font-bold tabular-nums">{res.current_avg}/10</p></div>
+                      <span className="text-muted-foreground">→</span>
+                      <div><p className="text-xs text-muted-foreground">Proposed prompt</p>
+                        <p className={`text-2xl font-bold tabular-nums ${better ? "text-green-700" : "text-destructive"}`}>{res.proposed_avg}/10</p></div>
+                      <p className="text-xs text-muted-foreground flex-1 min-w-[200px]">
+                        {better ? "Scored at least as well as the current prompt" : "Scored lower than the current prompt — approve only if you have a reason"}
+                        {" "}on {res.items?.length ?? 0} test questions (judged by AI, answers shown in random order).
+                      </p>
+                    </div>
+                  )}
+
+                  <div className="grid md:grid-cols-2 gap-3">
+                    {!!p.improvements?.length && (
+                      <div><p className="text-xs font-semibold text-green-700 dark:text-green-400">Improvements</p>
+                        <ul className="list-disc pl-5 text-xs space-y-0.5">{p.improvements.map((i) => <li key={i}>{i}</li>)}</ul></div>
+                    )}
+                    {!!p.risks?.length && (
+                      <div><p className="text-xs font-semibold text-destructive">Risks</p>
+                        <ul className="list-disc pl-5 text-xs space-y-0.5">{p.risks.map((r) => <li key={r}>{r}</li>)}</ul></div>
+                    )}
+                  </div>
+
+                  {!!res.items?.length && (
+                    <details className="rounded-md border">
+                      <summary className="cursor-pointer px-3 py-2 text-xs font-medium">Test answers, side by side ({res.items.length})</summary>
+                      <div className="divide-y">
+                        {res.items.map((it, i) => (
+                          <div key={i} className="p-3 space-y-2">
+                            <p className="text-xs font-semibold">Q{i + 1}. {it.question}</p>
+                            <div className="grid md:grid-cols-2 gap-3">
+                              <div><p className="text-[11px] text-muted-foreground mb-1">Current · {it.current_score}/10</p>
+                                <pre className="text-[11px] whitespace-pre-wrap bg-muted rounded p-2 max-h-64 overflow-auto">{it.current_answer}</pre></div>
+                              <div><p className="text-[11px] text-muted-foreground mb-1">Proposed · {it.proposed_score}/10</p>
+                                <pre className="text-[11px] whitespace-pre-wrap bg-muted rounded p-2 max-h-64 overflow-auto">{it.proposed_answer}</pre></div>
+                            </div>
+                            {it.reason && <p className="text-[11px] text-muted-foreground">Judge: {it.reason}</p>}
+                          </div>
+                        ))}
+                      </div>
+                    </details>
+                  )}
+
+                  {(cur || prop) && (
+                    <details className="rounded-md border">
+                      <summary className="cursor-pointer px-3 py-2 text-xs font-medium">Prompts: current vs proposed</summary>
+                      <div className="grid md:grid-cols-2 gap-3 p-3">
+                        <div><p className="text-[11px] text-muted-foreground mb-1">{cur?.name ?? "Current"}</p>
+                          <pre className="text-[11px] whitespace-pre-wrap bg-muted rounded p-2 max-h-96 overflow-auto">{cur?.content ?? "—"}</pre></div>
+                        <div><p className="text-[11px] text-muted-foreground mb-1">{prop?.name ?? "Proposed"}</p>
+                          <pre className="text-[11px] whitespace-pre-wrap bg-muted rounded p-2 max-h-96 overflow-auto">{prop?.content ?? "—"}</pre></div>
+                      </div>
+                    </details>
+                  )}
+
+                  {canManage && p.status === "PENDING" && (
+                    <div className="flex gap-2">
+                      <ActionForm action={reviewProposal} promptReason="Approve: the proposed prompt goes live now. Reason (optional)">
+                        <input type="hidden" name="proposal_id" value={p.id} />
+                        <input type="hidden" name="decision" value="APPROVED" />
+                        <SubmitButton size="sm">Approve &amp; make live</SubmitButton>
+                      </ActionForm>
+                      <ActionForm action={reviewProposal} promptReason="Reason for rejecting">
+                        <input type="hidden" name="proposal_id" value={p.id} />
+                        <input type="hidden" name="decision" value="REJECTED" />
+                        <SubmitButton size="sm" variant="outline">Reject</SubmitButton>
+                      </ActionForm>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            );
+          })}
         </div>
       )}
 
@@ -291,27 +392,40 @@ export default async function AdminAiPage({ searchParams }: { searchParams: Prom
         <Card><CardContent className="p-0">
           <Table>
             <TableHeader><TableRow>
-              <TableHead>Released</TableHead><TableHead>Release</TableHead><TableHead>Model</TableHead>
-              <TableHead>Replaced</TableHead><TableHead>Notes</TableHead>
+              <TableHead>Released</TableHead><TableHead>Release</TableHead><TableHead>What changed</TableHead>
+              <TableHead>Replaced</TableHead><TableHead>Notes</TableHead><TableHead />
             </TableRow></TableHeader>
             <TableBody>
-              {releases.length === 0 && <EmptyRow colSpan={5}>No releases yet. Activating a model version creates one.</EmptyRow>}
-              {releases.map((r) => (
-                <TableRow key={r.id}>
-                  <TableCell className="text-sm whitespace-nowrap">{formatDate(r.created_at)}</TableCell>
-                  <TableCell className="text-sm font-medium">{r.release_name}</TableCell>
-                  <TableCell className="text-xs">{r.model_version_id ? modelName.get(r.model_version_id) ?? "—" : "—"}</TableCell>
-                  <TableCell className="text-xs text-muted-foreground">{r.previous_version_id ? modelName.get(r.previous_version_id) ?? "—" : "—"}</TableCell>
-                  <TableCell className="text-xs">{r.notes ?? ""}</TableCell>
-                </TableRow>
-              ))}
+              {releases.length === 0 && <EmptyRow colSpan={6}>No releases yet. Activating a model or approving a proposal creates one.</EmptyRow>}
+              {releases.map((r) => {
+                const isPrompt = !!r.prompt_version_id;
+                const now = isPrompt ? promptById.get(r.prompt_version_id!)?.name : r.model_version_id ? modelName.get(r.model_version_id) : null;
+                const before = isPrompt
+                  ? (r.previous_prompt_version_id ? promptById.get(r.previous_prompt_version_id)?.name : null)
+                  : (r.previous_version_id ? modelName.get(r.previous_version_id) : null);
+                const canRollback = canManage && !r.rolled_back_at && r.rollback_available
+                  && (isPrompt ? !!r.previous_prompt_version_id : !!r.previous_version_id);
+                return (
+                  <TableRow key={r.id}>
+                    <TableCell className="text-sm whitespace-nowrap">{formatDate(r.created_at)}</TableCell>
+                    <TableCell className="text-sm font-medium">{r.release_name}
+                      {r.rolled_back_at && <Badge variant="outline" className="ml-2 text-[10px]">rolled back</Badge>}</TableCell>
+                    <TableCell className="text-xs"><span className="text-muted-foreground">{isPrompt ? "Prompt: " : "Model: "}</span>{now ?? "—"}</TableCell>
+                    <TableCell className="text-xs text-muted-foreground">{before ?? "—"}</TableCell>
+                    <TableCell className="text-xs max-w-[280px]">{r.notes ?? ""}</TableCell>
+                    <TableCell>
+                      {canRollback && (
+                        <ActionForm action={rollbackRelease} confirm={`Roll back "${r.release_name}"? The version it replaced goes live again.`}>
+                          <input type="hidden" name="release_id" value={r.id} />
+                          <SubmitButton size="sm" variant="outline">Roll back</SubmitButton>
+                        </ActionForm>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
             </TableBody>
           </Table>
-          {canManage && releases.length > 0 && (
-            <p className="text-xs text-muted-foreground p-4 border-t">
-              To roll back, open <em>Model versions</em> and activate the previous version — a new release is recorded.
-            </p>
-          )}
         </CardContent></Card>
       )}
 
@@ -326,7 +440,7 @@ export default async function AdminAiPage({ searchParams }: { searchParams: Prom
               {feedback.map((f) => (
                 <TableRow key={f.id}>
                   <TableCell className="text-sm whitespace-nowrap">{formatRelativeTime(f.created_at)}</TableCell>
-                  <TableCell className="text-sm">{f.rating ? "★".repeat(f.rating) + "☆".repeat(5 - f.rating) : "—"}</TableCell>
+                  <TableCell className="text-sm">{f.rating == null ? "—" : f.rating >= 4 ? "👍" : f.rating <= 2 ? "👎" : "★".repeat(f.rating)}</TableCell>
                   <TableCell className="text-xs font-mono">{f.feedback_type ?? "—"}</TableCell>
                   <TableCell className="text-sm max-w-[480px]">{f.comment ?? ""}</TableCell>
                 </TableRow>

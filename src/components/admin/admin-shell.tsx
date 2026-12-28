@@ -5,13 +5,14 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { User } from "@supabase/supabase-js";
 import {
-  ArrowLeft, Brain, Building2, CreditCard, Database, FlaskConical,
+  ArrowLeft, Building2, CreditCard, Database, FlaskConical,
   LayoutDashboard, ScrollText, Sparkles, Users, X,
 } from "lucide-react";
 import type { Profile } from "@/types/database";
 import { DashboardHeader } from "@/components/dashboard/header";
 import { can, roleLabel, type Permission } from "@/lib/admin/permissions";
 import { cn } from "@/lib/utils";
+import { LogoMark } from "@/components/brand/logo";
 
 const NAV: { href: string; label: string; icon: React.ElementType; permission: Permission }[] = [
   { href: "/admin", label: "Overview", icon: LayoutDashboard, permission: "overview.view" },
@@ -24,10 +25,12 @@ const NAV: { href: string; label: string; icon: React.ElementType; permission: P
   { href: "/admin/audit", label: "Audit Log", icon: ScrollText, permission: "audit.view" },
 ];
 
-export function AdminShell({ user, profile, children }: {
+export function AdminShell({ user, profile, children, badges = {} }: {
   user: User;
   profile: Profile;
   children: React.ReactNode;
+  /** Items waiting for review, by menu link */
+  badges?: Record<string, number>;
 }) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
@@ -44,9 +47,7 @@ export function AdminShell({ user, profile, children }: {
       >
         <div className="flex items-center justify-between p-4 border-b border-sidebar-border">
           <Link href="/admin" className="flex items-center gap-2 font-bold text-lg text-sidebar-foreground">
-            <div className="w-8 h-8 bg-brand-600 rounded-lg flex items-center justify-center">
-              <Brain className="h-5 w-5 text-white" />
-            </div>
+            <LogoMark size={32} />
             <span>BizMind <span className="text-xs font-semibold uppercase tracking-wider opacity-60">Admin</span></span>
           </Link>
           <button onClick={() => setOpen(false)} className="lg:hidden p-1 rounded hover:bg-sidebar-accent text-sidebar-foreground">
@@ -70,7 +71,15 @@ export function AdminShell({ user, profile, children }: {
                 )}
               >
                 <item.icon className="h-4 w-4 shrink-0" />
-                {item.label}
+                <span className="flex-1">{item.label}</span>
+                {!!badges[item.href] && (
+                  <span
+                    className="rounded-full bg-amber-500 px-1.5 text-[11px] font-semibold leading-5 text-white tabular-nums"
+                    title={`${badges[item.href]} waiting for review`}
+                  >
+                    {badges[item.href]}
+                  </span>
+                )}
               </Link>
             );
           })}

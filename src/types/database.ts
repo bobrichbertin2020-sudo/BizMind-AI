@@ -1178,7 +1178,10 @@ export interface Database {
           feedback_type: string | null;
           comment: string | null;
           is_anonymous: boolean;
+          model_version_id: string | null;
+          prompt_version_id: string | null;
           created_at: string;
+          updated_at: string;
         };
         Insert: {
           id?: string;
@@ -1353,6 +1356,63 @@ export interface Database {
           },
         ];
       };
+      knowledge_chunks: {
+        Row: {
+          id: string;
+          document_id: string;
+          chunk_index: number;
+          content: string;
+          embedding: string | null;
+          country_code: string | null;
+          industry_id: string | null;
+          chunk_type: string;
+          metadata: Json;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          document_id: string;
+          chunk_index: number;
+          content: string;
+          embedding?: string | null;
+          country_code?: string | null;
+          industry_id?: string | null;
+          chunk_type?: string;
+          metadata?: Json;
+        };
+        Update: {
+          embedding?: string | null;
+          metadata?: Json;
+        };
+        Relationships: [];
+      };
+      ai_evaluation_runs: {
+        Row: {
+          id: string;
+          model_version_id: string | null;
+          prompt_version_id: string | null;
+          eval_type: string;
+          config: Json;
+          results: Json;
+          score: number | null;
+          passed: boolean | null;
+          notes: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          model_version_id?: string | null;
+          prompt_version_id?: string | null;
+          eval_type: string;
+          config?: Json;
+          results?: Json;
+          score?: number | null;
+          passed?: boolean | null;
+          notes?: string | null;
+        };
+        Update: never;
+        Relationships: [];
+      };
       research_documents: {
         Row: {
           id: string;
@@ -1412,12 +1472,23 @@ export interface Database {
           risks: string[] | null;
           eval_run_id: string | null;
           status: string;
+          prompt_type: string | null;
+          title: string | null;
+          summary: string | null;
+          origin: "auto" | "manual";
+          feedback_ids: string[];
+          reviewed_at: string | null;
           created_at: string;
           updated_at: string;
         };
         Insert: {
           id?: string;
           proposal_type: string;
+          prompt_type?: string | null;
+          title?: string | null;
+          summary?: string | null;
+          origin?: "auto" | "manual";
+          feedback_ids?: string[];
           current_version?: Json;
           proposed_version?: Json;
           improvements?: string[] | null;
@@ -1429,6 +1500,7 @@ export interface Database {
         };
         Update: {
           status?: string;
+          eval_run_id?: string | null;
           updated_at?: string;
         };
         Relationships: [];
@@ -1463,6 +1535,10 @@ export interface Database {
           rollback_available: boolean;
           rolled_back_at: string | null;
           notes: string | null;
+          prompt_version_id: string | null;
+          previous_prompt_version_id: string | null;
+          proposal_id: string | null;
+          released_by: string | null;
           created_at: string;
         };
         Insert: {
@@ -1611,6 +1687,18 @@ export interface Database {
         Args: { p_version_id: string };
         Returns: Json;
       };
+      admin_review_proposal: {
+        Args: { p_proposal_id: string; p_decision: "APPROVED" | "REJECTED"; p_reason?: string | null };
+        Returns: Json;
+      };
+      admin_rollback_release: {
+        Args: { p_release_id: string };
+        Returns: undefined;
+      };
+      match_knowledge_chunks: {
+        Args: { p_embedding: string; p_embedding_model: string; p_match_count?: number; p_min_similarity?: number };
+        Returns: { id: string; document_id: string; content: string; similarity: number; title: string | null; url: string | null; source_name: string | null }[];
+      };
     };
     Enums: {
       user_role: UserRole;
@@ -1661,3 +1749,5 @@ export type IdeaSectionVersion = Database["public"]["Tables"]["idea_section_vers
 export type IdeaFinancialLine = Database["public"]["Tables"]["idea_financial_lines"]["Row"];
 export type IdeaInventoryLine = Database["public"]["Tables"]["idea_inventory_lines"]["Row"];
 export type IdeaRevision = Database["public"]["Tables"]["idea_revisions"]["Row"];
+export type KnowledgeChunk = Database["public"]["Tables"]["knowledge_chunks"]["Row"];
+export type AiEvaluationRun = Database["public"]["Tables"]["ai_evaluation_runs"]["Row"];

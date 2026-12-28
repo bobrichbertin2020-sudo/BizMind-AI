@@ -52,11 +52,12 @@ export async function proxy(request: NextRequest) {
   );
 
   // API calls get a JSON 401 (the app shows "Please sign in again"), not an HTML login page
-  if (!user && pathname.startsWith("/api/")) {
+  // Scheduled jobs authenticate with CRON_SECRET inside the route, not with a session
+  if (!user && pathname.startsWith("/api/") && !pathname.startsWith("/api/cron/")) {
     return NextResponse.json({ error: "Your session expired. Please sign in again." }, { status: 401 });
   }
 
-  if (!user && !isPublicRoute) {
+  if (!user && !isPublicRoute && !pathname.startsWith("/api/cron/")) {
     const redirectUrl = request.nextUrl.clone();
     redirectUrl.pathname = "/auth/login";
     redirectUrl.searchParams.set("redirectedFrom", pathname);

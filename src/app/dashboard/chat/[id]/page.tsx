@@ -23,7 +23,7 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
 
   const [{ data: profile }, { data: msgs }, bizResult, ideaResult, savedResult] = await Promise.all([
     supabase.from("profiles").select("full_name").eq("id", user.id).single(),
-    supabase.from("ai_messages").select("id, role, content")
+    supabase.from("ai_messages").select("id, role, content, metadata")
       .eq("conversation_id", id).in("role", ["user", "assistant"]).order("created_at").limit(500),
     conv.business_id
       ? supabase.from("businesses").select("name").eq("id", conv.business_id).maybeSingle()
@@ -34,6 +34,22 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
     supabase.from("business_ideas").select("id").eq("conversation_id", id).limit(1).maybeSingle(),
   ]);
 
+  // Ratings the user already gave, so 👍/👎 show their state
+  type MsgRow = { id: string; role: "user" | "assistant"; content: string; metadata: { kind?: string } | null };
+  const rows = (msgs ?? []) as MsgRow[];
+  const answerIds = rows.filter((m) => m.role === "assistant" && m.metadata?.kind !== "greeting").map((m) => m.id);
+  const { data: ratings } = answerIds.length
+    ? await supabase.from("ai_feedback").select("message_id, rating").eq("user_id", user.id).in("message_id", answerIds)
+    : { data: [] };
+  const ratingById = new Map((ratings ?? []).map((r) => [r.message_id, r.rating]));
+  const initialMessages: UIMessage[] = rows.map((m) => ({
+    id: m.id,
+    role: m.role,
+    content: m.content,
+    rateable: m.role === "assistant" && m.metadata?.kind !== "greeting",
+    rating: (ratingById.get(m.id) as 1 | 5 | undefined) ?? null,
+  }));
+
   const business = bizResult.data as { name: string } | null;
   const idea = ideaResult.data as { title: string; conversation_id: string | null } | null;
   // A chat that *created* an idea shows "Idea saved"; a chat *about* an existing idea shows the idea chip.
@@ -43,7 +59,7 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
     <ChatView
       key={id}
       conversationId={id}
-      initialMessages={(msgs ?? []) as UIMessage[]}
+      initialMessages={initialMessages}
       greeting=""
       userName={profile?.full_name ?? null}
       businessId={conv.business_id}

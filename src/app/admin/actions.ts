@@ -448,19 +448,67 @@ export async function reviewProposal(fd: FormData): Promise<ActionResult> {
     const id = uuid.parse(str(fd, "proposal_id"));
     const decision = z.enum(["APPROVED", "REJECTED"]).parse(str(fd, "decision"));
     const reason = optStr(fd, "reason");
-
-    const { error: approvalError } = await ctx.supabase.from("ai_update_approvals").insert({
-      proposal_id: id, reviewed_by: ctx.user.id, decision, reason,
+    // Approving applies the change (activates the proposed version) and records a release, atomically
+    const { error: dbError } = await ctx.supabase.rpc("admin_review_proposal", {
+      p_proposal_id: id, p_decision: decision, p_reason: reason,
     });
-    if (approvalError) return fail(approvalError);
-
-    const { error: dbError } = await ctx.supabase.from("ai_update_proposals")
-      .update({ status: decision }).eq("id", id);
     if (dbError) return fail(dbError);
-
-    await logAdminAction(ctx, `ai.proposal.${decision.toLowerCase()}`, "ai_update_proposal", id, { reason });
     revalidatePath("/admin/ai");
-    return { ok: true, message: `Proposal ${decision.toLowerCase()}` };
+    revalidatePath("/admin", "layout");
+    return { ok: true, message: decision === "APPROVED" ? "Approved — the new version is now live" : "Proposal rejected" };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function rollbackRelease(fd: FormData): Promise<ActionResult> {
+  const { ctx, error } = await requireStaffAction("ai.manage");
+  if (error) return error;
+  try {
+    const id = uuid.parse(str(fd, "release_id"));
+    const { error: dbError } = await ctx.supabase.rpc("admin_rollback_release", { p_release_id: id });
+    if (dbError) return fail(dbError);
+    revalidatePath("/admin/ai");
+    return { ok: true, message: "Rolled back — the previous version is live again" };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** Admin → AI → "Run review now": same as the weekly job, but needs only 1 bad rating. */
+export async function runAiReviewNow(): Promise<ActionResult> {
+  const { ctx, error } = await requireStaffAction("ai.manage");
+  if (error) return error;
+  try {
+    const { createServiceClient } = await import("@/lib/supabase/service");
+    const { runAiReview } = await import("@/lib/ai/learning");
+    const r = await runAiReview(createServiceClient(), { force: true, origin: "manual" });
+    await logAdminAction(ctx, "ai.review.run", "ai_update_proposal", r.status === "created" ? r.proposalId : null, r);
+    revalidatePath("/admin/ai");
+    revalidatePath("/admin", "layout");
+    return r.status === "created"
+      ? { ok: true, message: `Proposal created: current ${r.currentScore}/10 → proposed ${r.proposedScore}/10` }
+      : { ok: false, error: r.reason };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** Admin → Research → "Run queued jobs now" (the daily job does the same). */
+export async function runResearchJobsNow(): Promise<ActionResult> {
+  const { ctx, error } = await requireStaffAction("research.manage");
+  if (error) return error;
+  try {
+    const { createServiceClient } = await import("@/lib/supabase/service");
+    const { processResearchJobs } = await import("@/lib/research/worker");
+    const jobs = await processResearchJobs(createServiceClient(), 3);
+    await logAdminAction(ctx, "research.jobs.run", "research_job", null, { processed: jobs.length });
+    revalidatePath("/admin/research");
+    if (!jobs.length) return { ok: false, error: "No queued jobs" };
+    const failed = jobs.filter((j) => j.status === "FAILED");
+    return failed.length
+      ? { ok: false, error: `${jobs.length - failed.length} done, ${failed.length} failed: ${String(failed[0].summary.error)}` }
+      : { ok: true, message: `${jobs.length} job${jobs.length > 1 ? "s" : ""} done` };
   } catch (e) {
     return fail(e);
   }

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ExternalLink } from "lucide-react";
 import { requireStaffPage } from "@/lib/admin/auth";
 import {
-  cancelResearchJob, createSource, expireInsight, queueResearchJob, reviewDocument, updateSource,
+  cancelResearchJob, createSource, expireInsight, queueResearchJob, reviewDocument, runResearchJobsNow, updateSource,
 } from "../actions";
 import { ActionForm, NativeSelect, SubmitButton } from "@/components/admin/action-form";
 import { EmptyRow, LinkTabs, PageHeader, Pager, StatusBadge } from "@/components/admin/ui";
@@ -168,6 +168,17 @@ export default async function AdminResearchPage({ searchParams }: {
       )}
 
       {tab === "jobs" && (
+        <>
+        <Card><CardContent className="p-4 flex flex-wrap items-center gap-3 text-sm">
+          <p className="flex-1 min-w-[260px] text-muted-foreground">
+            The research worker runs queued jobs every night. <b>Crawl</b> reads the source&apos;s pages into documents
+            (they stay unused until you approve them under Documents), <b>Reindex</b> refreshes search vectors and
+            <b> Extract insights</b> turns approved documents into market insights.
+          </p>
+          <ActionForm action={runResearchJobsNow}>
+            <SubmitButton size="sm" variant="outline">Run queued jobs now</SubmitButton>
+          </ActionForm>
+        </CardContent></Card>
         <Card><CardContent className="p-0">
           <Table>
             <TableHeader><TableRow>
@@ -198,6 +209,7 @@ export default async function AdminResearchPage({ searchParams }: {
             </TableBody>
           </Table>
         </CardContent></Card>
+      </>
       )}
 
       {tab === "documents" && (
@@ -216,6 +228,9 @@ export default async function AdminResearchPage({ searchParams }: {
                     <TableCell className="max-w-[320px]">
                       <p className="font-medium text-sm">{d.title ? truncate(d.title, 80) : "Untitled"}</p>
                       {d.url && <a href={d.url} target="_blank" rel="noreferrer" className="text-xs text-muted-foreground hover:underline">{truncate(d.url, 60)}</a>}
+                      {typeof (d.metadata as { excerpt?: unknown })?.excerpt === "string" && (
+                        <p className="mt-1 text-xs text-muted-foreground line-clamp-3">{(d.metadata as { excerpt: string }).excerpt}</p>
+                      )}
                     </TableCell>
                     <TableCell className="text-sm">{d.research_sources?.name ?? "—"}</TableCell>
                     <TableCell className="text-sm whitespace-nowrap">{d.published_at ? formatDate(d.published_at) : "—"}</TableCell>

@@ -13,12 +13,16 @@ import { cn, getInitials } from "@/lib/utils";
 import { STARTER_PROMPTS } from "@/lib/ai/greeting";
 import { Markdown } from "./markdown";
 import { SaveIdeaDialog } from "./save-idea-dialog";
+import { AnswerFeedback } from "./answer-feedback";
 import { notifyConversationsChanged, useChatUI } from "./chat-context";
 
 export interface UIMessage {
   id: string;
   role: "user" | "assistant";
   content: string;
+  /** Saved AI answer that can get 👍/👎 */
+  rateable?: boolean;
+  rating?: 1 | 5 | null;
 }
 
 interface Props {
@@ -99,7 +103,8 @@ export function ChatView(props: Props) {
     if (!message || streaming) return;
 
     const isNew = !conversationId;
-    const assistantId = nextId();
+    // Real UUID: the server saves the reply under this id, so it can be rated at once
+    const assistantId = crypto.randomUUID();
     setVoiceNote(null);
     setMessages((m) => [...m, { id: nextId(), role: "user", content: message }, { id: assistantId, role: "assistant", content: "" }]);
     setInput("");
@@ -119,6 +124,7 @@ export function ChatView(props: Props) {
           greeting: isNew ? greeting : undefined,
           businessId: isNew ? businessId : undefined,
           ideaId: isNew ? ideaId : undefined,
+          assistantMessageId: assistantId,
         }),
         signal: controller.signal,
       });
@@ -143,6 +149,10 @@ export function ChatView(props: Props) {
         const chunk = decoder.decode(value, { stream: true });
         setMessages((m) => m.map((msg) => (msg.id === assistantId ? { ...msg, content: msg.content + chunk } : msg)));
       }
+      // A reply that is only an error notice isn't saved, so it can't be rated
+      setMessages((m) => m.map((msg) => (msg.id === assistantId
+        ? { ...msg, rateable: !!msg.content.trim() && !msg.content.trimStart().startsWith("⚠️") }
+        : msg)));
       notifyConversationsChanged();
     } catch (e) {
       if ((e as Error).name === "AbortError") return;
@@ -436,18 +446,21 @@ function MessageRow({ message, userName, typing }: { message: UIMessage; userNam
           </div>
         ) : null}
         {message.content && !typing && message.id !== "greeting" && (
+          <div className="mt-2 flex flex-wrap items-center gap-1">
           <button
             onClick={async () => {
               await navigator.clipboard.writeText(message.content);
               setCopied(true);
               setTimeout(() => setCopied(false), 1500);
             }}
-            className={cn("mt-2 inline-flex items-center gap-1 rounded px-1.5 py-1 text-xs text-muted-foreground hover:bg-accent",
+            className={cn("inline-flex items-center gap-1 rounded px-1.5 py-1 text-xs text-muted-foreground hover:bg-accent",
               "opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity")}
           >
             {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
             {copied ? "Copied" : "Copy"}
           </button>
+          {message.rateable && <AnswerFeedback messageId={message.id} initialRating={message.rating ?? null} />}
+          </div>
         )}
       </div>
     </div>

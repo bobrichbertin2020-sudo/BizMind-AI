@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { friendlyAiError, streamChat, type ChatMessage } from "@/lib/ai/llm";
 import { FALLBACK_ADVISOR_PROMPT, fillTemplate, getAiConfig } from "@/lib/ai/config";
 import { buildUserContext } from "@/lib/ai/context";
+import { buildKnowledgeContext } from "@/lib/ai/knowledge";
 import type { Json } from "@/types/database";
 
 export const runtime = "nodejs";
@@ -15,6 +16,8 @@ const bodySchema = z.object({
   greeting: z.string().max(800).nullish(),
   businessId: z.string().uuid().nullish(),
   ideaId: z.string().uuid().nullish(),
+  /** Client-chosen id for the reply, so the user can rate it right away */
+  assistantMessageId: z.string().uuid().nullish(),
 });
 
 const HISTORY_LIMIT = 40;
@@ -73,9 +76,11 @@ export async function POST(request: Request) {
     buildUserContext(supabase, user.id, { businessId, ideaId }),
   ]);
 
+  // Approved research passages relevant to this question (empty when none)
+  const knowledge = await buildKnowledgeContext(supabase, config, message);
   const system = fillTemplate(config.promptContent ?? FALLBACK_ADVISOR_PROMPT, {
     user_name: profile.full_name || "an entrepreneur",
-    context,
+    context: knowledge ? `${context}\n\n${knowledge}` : context,
   });
   const messages: ChatMessage[] = [
     { role: "system", content: system },
@@ -120,6 +125,7 @@ export async function POST(request: Request) {
 
       if (full.trim()) {
         await supabase.from("ai_messages").insert({
+          ...(parsed.data.assistantMessageId ? { id: parsed.data.assistantMessageId } : {}),
           conversation_id: convId,
           role: "assistant",
           content: full,

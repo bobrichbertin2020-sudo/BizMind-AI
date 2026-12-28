@@ -53,7 +53,15 @@ function apiKey(provider: AiProvider): string {
   return key;
 }
 
-async function post(opts: CallOptions, stream: boolean, retries = 2): Promise<Response> {
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Temporary overload ("high demand", rate limit) — worth retrying; out of credits is not. */
+function isTransient(status: number, body: string) {
+  if (status === 503 || status === 500 || status === 502 || status === 504) return true;
+  return status === 429 && !/insufficient_quota|credit|billing/i.test(body);
+}
+
+async function post(opts: CallOptions, stream: boolean, retries = 2, attempt = 0): Promise<Response> {
   const provider = opts.provider ?? "openai";
   const body: Record<string, unknown> = { model: opts.model, messages: opts.messages, stream };
   if (opts.temperature !== undefined) body.temperature = opts.temperature;
@@ -76,11 +84,22 @@ async function post(opts: CallOptions, stream: boolean, retries = 2): Promise<Re
     // Some models reject optional parameters — retry once without the one they name.
     if (res.status === 400 && retries > 0) {
       if (opts.temperature !== undefined && /temperature/i.test(text)) {
-        return post({ ...opts, temperature: undefined }, stream, retries - 1);
+        return post({ ...opts, temperature: undefined }, stream, retries - 1, attempt);
       }
       if (opts.reasoningEffort && /reasoning|thinking/i.test(text)) {
-        return post({ ...opts, reasoningEffort: undefined }, stream, retries - 1);
+        return post({ ...opts, reasoningEffort: undefined }, stream, retries - 1, attempt);
       }
+    }
+    // Retry temporary overloads with a growing wait (≈2s, 6s), unless the caller cancelled
+    if (isTransient(res.status, text) && attempt < 2 && !opts.signal?.aborted) {
+      await sleep(2000 * (attempt * 2 + 1));
+      return post(opts, stream, retries, attempt + 1);
+    }
+    // Still overloaded: try the backup model once (Gemini only; set GEMINI_FALLBACK_MODEL to change it)
+    const fallback = provider === "gemini" ? process.env.GEMINI_FALLBACK_MODEL || "gemini-3.1-flash-lite" : null;
+    if (isTransient(res.status, text) && fallback && fallback !== opts.model && !opts.signal?.aborted) {
+      console.warn(`[ai] ${opts.model} overloaded (${res.status}); using backup model ${fallback}`);
+      return post({ ...opts, model: fallback }, stream, retries, 2);
     }
     throw aiError(res.status, text, `${PROVIDERS[provider].name} error`);
   }
@@ -222,3 +241,53 @@ async function transcribeWithGemini(file: Blob, model: string, prompt?: string):
   const json = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
   return (json.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? "").join("").trim();
 }
+
+// ------------------------------------------------------------------
+// Embeddings (knowledge base). Always 1536 numbers, to match knowledge_chunks.
+// ------------------------------------------------------------------
+export const EMBEDDING_DIMENSIONS = 1536;
+
+/**
+ * Turns texts into vectors for similarity search. `purpose` lets Gemini optimise
+ * for stored documents vs. search queries. Batches are capped at 100 texts.
+ */
+export async function embedTexts(
+  provider: AiProvider,
+  model: string,
+  texts: string[],
+  purpose: "document" | "query" = "document",
+): Promise<number[][]> {
+  if (!texts.length) return [];
+  if (texts.length > 100) throw new Error("Embed at most 100 texts at a time");
+  const clean = texts.map((t) => t.slice(0, 8000));
+
+  if (provider === "gemini") {
+    const res = await fetch(`${GEMINI_NATIVE}/${encodeURIComponent(model)}:batchEmbedContents`, {
+      method: "POST",
+      headers: { "x-goog-api-key": apiKey("gemini"), "Content-Type": "application/json" },
+      body: JSON.stringify({
+        requests: clean.map((text) => ({
+          model: `models/${model}`,
+          content: { parts: [{ text }] },
+          outputDimensionality: EMBEDDING_DIMENSIONS,
+          taskType: purpose === "query" ? "RETRIEVAL_QUERY" : "RETRIEVAL_DOCUMENT",
+        })),
+      }),
+    });
+    if (!res.ok) throw aiError(res.status, await res.text(), "Gemini embedding error");
+    const json = (await res.json()) as { embeddings?: { values: number[] }[] };
+    return (json.embeddings ?? []).map((e) => e.values);
+  }
+
+  const res = await fetch("https://api.openai.com/v1/embeddings", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${apiKey("openai")}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ model, input: clean, dimensions: EMBEDDING_DIMENSIONS }),
+  });
+  if (!res.ok) throw aiError(res.status, await res.text(), "OpenAI embedding error");
+  const json = (await res.json()) as { data?: { embedding: number[]; index: number }[] };
+  return (json.data ?? []).sort((a, b) => a.index - b.index).map((d) => d.embedding);
+}
+
+/** pgvector text format: "[0.1,0.2,...]" */
+export const toVector = (v: number[]) => `[${v.join(",")}]`;
