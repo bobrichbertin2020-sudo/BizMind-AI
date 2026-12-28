@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
-import { friendlyAiError, streamChat, type ChatMessage } from "@/lib/ai/llm";
+import { friendlyAiError, type ChatMessage } from "@/lib/ai/llm";
+import { classifyChatMessage, logAiUsage, streamAi, tierForUser } from "@/lib/ai/router";
+import type { ModelSpec } from "@/lib/ai/config";
 import { FALLBACK_ADVISOR_PROMPT, fillTemplate, getAiConfig } from "@/lib/ai/config";
 import { buildUserContext } from "@/lib/ai/context";
 import { buildKnowledgeContext } from "@/lib/ai/knowledge";
@@ -18,6 +20,8 @@ const bodySchema = z.object({
   ideaId: z.string().uuid().nullish(),
   /** Client-chosen id for the reply, so the user can rate it right away */
   assistantMessageId: z.string().uuid().nullish(),
+  /** "Deep analysis" switch: always use the advanced slot (within the daily limit) */
+  deep: z.boolean().nullish(),
 });
 
 const HISTORY_LIMIT = 40;
@@ -76,6 +80,10 @@ export async function POST(request: Request) {
     buildUserContext(supabase, user.id, { businessId, ideaId }),
   ]);
 
+  // Big analysis → advanced slot (OpenAI), simple question → standard slot (Gemini)
+  const wanted = classifyChatMessage(message, { deep: parsed.data.deep ?? false });
+  const choice = await tierForUser(supabase, user.id, config, wanted.tier);
+
   // Approved research passages relevant to this question (empty when none)
   const knowledge = await buildKnowledgeContext(supabase, config, message);
   const system = fillTemplate(config.promptContent ?? FALLBACK_ADVISOR_PROMPT, {
@@ -104,14 +112,14 @@ export async function POST(request: Request) {
         try { controller.enqueue(encoder.encode(text)); } catch { clientGone = true; }
       };
 
+      let used: ModelSpec | null = null;
+      let fellBack = false;
       try {
-        for await (const delta of streamChat({
-          provider: config.provider,
-          model: config.modelId,
+        for await (const delta of streamAi({
+          config,
+          tier: choice.tier,
           messages,
-          temperature: config.temperature,
-          maxTokens: config.maxTokens,
-          reasoningEffort: config.reasoningEffort,
+          onModel: (spec, fb) => { used = spec; fellBack = fb; },
         })) {
           full += delta;
           send(delta);
@@ -123,6 +131,16 @@ export async function POST(request: Request) {
         send(`${full ? "\n\n" : ""}⚠️ ${friendlyAiError(e)}`);
       }
 
+      const answeredBy = used as ModelSpec | null;
+      const latencyMs = Date.now() - startedAt;
+      await logAiUsage({ client: supabase, userId: user.id, limited: choice.limited }, {
+        task: "chat",
+        requestedTier: choice.tier,
+        run: answeredBy && full.trim() ? { used: answeredBy, fellBack, latencyMs } : undefined,
+        error: failed ?? undefined,
+        latencyMs,
+      });
+
       if (full.trim()) {
         await supabase.from("ai_messages").insert({
           ...(parsed.data.assistantMessageId ? { id: parsed.data.assistantMessageId } : {}),
@@ -130,11 +148,16 @@ export async function POST(request: Request) {
           role: "assistant",
           content: full,
           metadata: {
-            provider: config.provider,
-            model: config.modelId,
-            model_version_id: config.modelVersionId,
+            provider: answeredBy?.provider ?? config.provider,
+            model: answeredBy?.modelId ?? config.modelId,
+            model_version_id: answeredBy?.modelVersionId ?? config.modelVersionId,
             prompt_version_id: config.promptVersionId,
-            latency_ms: Date.now() - startedAt,
+            tier: answeredBy?.tier ?? choice.tier,
+            requested_tier: wanted.tier,
+            route_reason: wanted.reason,
+            ...(fellBack ? { fell_back: true } : {}),
+            ...(choice.limited ? { limited: true } : {}),
+            latency_ms: latencyMs,
             ...(failed ? { error: failed } : {}),
           } as Json,
         });
@@ -150,6 +173,8 @@ export async function POST(request: Request) {
       "Content-Type": "text/plain; charset=utf-8",
       "Cache-Control": "no-cache, no-transform",
       "X-Conversation-Id": convId,
+      "X-AI-Tier": choice.tier,
+      ...(choice.limited ? { "X-AI-Limited": String(choice.limit) } : {}),
     },
   });
 }

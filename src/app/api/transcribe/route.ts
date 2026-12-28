@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { completeText, friendlyAiError, transcribeAudio } from "@/lib/ai/llm";
 import { FALLBACK_VOICE_CLEANUP_PROMPT, getAiConfig } from "@/lib/ai/config";
+import { runAi } from "@/lib/ai/router";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -69,16 +70,21 @@ export async function POST(request: Request) {
   // 2) Raw text → clean, readable message in the same language
   let text = raw;
   try {
-    const cleaned = await completeText({
-      provider: cleanupCfg.provider,
-      model: cleanupCfg.modelId,
-      reasoningEffort: cleanupCfg.reasoningEffort,
-      messages: [
-        { role: "system", content: cleanupCfg.promptContent ?? FALLBACK_VOICE_CLEANUP_PROMPT },
-        { role: "user", content: raw },
-      ],
-      temperature: 0.2,
-      maxTokens: 1200,
+    const { result: cleaned } = await runAi({
+      config: cleanupCfg,
+      tier: "standard",
+      task: "voice_cleanup",
+      call: (spec) => completeText({
+        provider: spec.provider,
+        model: spec.modelId,
+        reasoningEffort: spec.reasoningEffort,
+        messages: [
+          { role: "system", content: cleanupCfg.promptContent ?? FALLBACK_VOICE_CLEANUP_PROMPT },
+          { role: "user", content: raw },
+        ],
+        temperature: 0.2,
+        maxTokens: 1200,
+      }),
     });
     if (cleaned) text = cleaned.replace(/^["“]|["”]$/g, "").trim();
   } catch (e) {

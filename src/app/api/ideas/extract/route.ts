@@ -3,6 +3,7 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { completeJson, friendlyAiError } from "@/lib/ai/llm";
 import { FALLBACK_EXTRACTOR_PROMPT, getAiConfig } from "@/lib/ai/config";
+import { runAi } from "@/lib/ai/router";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -61,16 +62,22 @@ export async function POST(request: Request) {
     .slice(-24000);
 
   try {
-    const raw = await completeJson<unknown>({
-      provider: config.provider,
-      model: config.modelId,
-      reasoningEffort: config.reasoningEffort,
-      messages: [
-        { role: "system", content: config.promptContent ?? FALLBACK_EXTRACTOR_PROMPT },
-        { role: "user", content: transcript },
-      ],
-      temperature: 0.2,
-      maxTokens: 1200,
+    const { result: raw } = await runAi({
+      config,
+      tier: "standard",
+      task: "idea_extract",
+      usage: { client: supabase, userId: user.id },
+      call: (spec) => completeJson<unknown>({
+        provider: spec.provider,
+        model: spec.modelId,
+        reasoningEffort: spec.reasoningEffort,
+        messages: [
+          { role: "system", content: config.promptContent ?? FALLBACK_EXTRACTOR_PROMPT },
+          { role: "user", content: transcript },
+        ],
+        temperature: 0.2,
+        maxTokens: 1200,
+      }),
     });
     const draft: IdeaDraft = draftSchema.parse(raw ?? {});
     return NextResponse.json({ draft });

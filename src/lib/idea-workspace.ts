@@ -4,6 +4,7 @@
 import type { createClient } from "@/lib/supabase/server";
 import { completeJson } from "@/lib/ai/llm";
 import { fillTemplate, getAiConfig } from "@/lib/ai/config";
+import { runAi, TASK_TIER, tierForUser, type AiTask } from "@/lib/ai/router";
 import {
   SECTION_ORDER, SECTION_PROMPT, SECTION_SCHEMA, SECTION_META, financeTotals, parseStoredContent,
 } from "@/lib/idea-sections";
@@ -141,16 +142,25 @@ export async function generateSection(
       idea: ideaText, extra, section: SECTION_META[type].label,
     });
 
-    const raw = await completeJson<unknown>({
-      provider: config.provider,
-      model: config.modelId,
-      messages: [
-        { role: "system", content: prompt },
-        { role: "user", content: `Write the ${SECTION_META[type].label} now. Reply with the JSON object only.` },
-      ],
-      temperature: config.temperature,
-      maxTokens: Math.max(config.maxTokens ?? 0, 3000),
-      reasoningEffort: config.reasoningEffort,
+    // Market, plan, finance and report → advanced slot (within the user's daily limit); inventory → standard
+    const task = `idea_${type}` as AiTask;
+    const choice = await tierForUser(supabase, idea.user_id, config, TASK_TIER[task as Exclude<AiTask, "chat">]);
+    const { result: raw, used } = await runAi({
+      config,
+      tier: choice.tier,
+      task,
+      usage: { client: supabase, userId: idea.user_id, limited: choice.limited },
+      call: (spec) => completeJson<unknown>({
+        provider: spec.provider,
+        model: spec.modelId,
+        messages: [
+          { role: "system", content: prompt },
+          { role: "user", content: `Write the ${SECTION_META[type].label} now. Reply with the JSON object only.` },
+        ],
+        temperature: spec.temperature,
+        maxTokens: Math.max(spec.maxTokens ?? 0, 3000),
+        reasoningEffort: spec.reasoningEffort,
+      }),
     });
     const content = SECTION_SCHEMA[type].parse(raw ?? {});
 
@@ -159,7 +169,7 @@ export async function generateSection(
       p_content: content as unknown as Json,
       p_source: "ai",
       p_instruction: instruction?.trim() || null,
-      p_model_version_id: config.modelVersionId,
+      p_model_version_id: used.modelVersionId,
       p_prompt_version_id: config.promptVersionId,
     });
     if (error) throw new Error(error.message);

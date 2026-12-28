@@ -1109,11 +1109,14 @@ export interface Database {
           activated_at: string | null;
           deactivated_at: string | null;
           notes: string | null;
+          /** "advanced" = big analysis (OpenAI), "standard" = everyday tasks (Gemini) */
+          tier: "standard" | "advanced";
           created_at: string;
         };
         Insert: {
           id?: string;
           version_name: string;
+          tier?: "standard" | "advanced";
           provider?: string;
           model_id: string;
           embedding_model?: string;
@@ -1355,6 +1358,40 @@ export interface Database {
             referencedColumns: ["id"];
           },
         ];
+      };
+      ai_usage_log: {
+        Row: {
+          id: string;
+          user_id: string | null;
+          task: string;
+          requested_tier: "standard" | "advanced";
+          used_tier: "standard" | "advanced" | null;
+          provider: string | null;
+          model_id: string | null;
+          model_version_id: string | null;
+          fell_back: boolean;
+          limited: boolean;
+          error: string | null;
+          latency_ms: number | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id?: string | null;
+          task: string;
+          requested_tier: "standard" | "advanced";
+          used_tier?: "standard" | "advanced" | null;
+          provider?: string | null;
+          model_id?: string | null;
+          model_version_id?: string | null;
+          fell_back?: boolean;
+          limited?: boolean;
+          error?: string | null;
+          latency_ms?: number | null;
+          created_at?: string;
+        };
+        Update: Record<string, never>;
+        Relationships: [];
       };
       knowledge_chunks: {
         Row: {

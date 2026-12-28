@@ -6,6 +6,7 @@
 import type { ServiceClient } from "@/lib/supabase/service";
 import { completeJson, completeText } from "@/lib/ai/llm";
 import { fillTemplate, getAiConfigAsService, type AiConfig } from "@/lib/ai/config";
+import { runAi } from "@/lib/ai/router";
 import type { Json } from "@/types/database";
 
 /** Fixed questions every candidate prompt is tested on (plus real badly-rated questions). */
@@ -58,11 +59,15 @@ function advisorSystem(template: string) {
 }
 
 async function answerWith(cfg: AiConfig, template: string, question: string) {
-  return completeText({
-    provider: cfg.provider, model: cfg.modelId, temperature: cfg.temperature, reasoningEffort: cfg.reasoningEffort,
-    maxTokens: 1200,
-    messages: [{ role: "system", content: advisorSystem(template) }, { role: "user", content: question }],
+  const { result } = await runAi({
+    config: cfg, tier: "standard", task: "prompt_test_answer",
+    call: (spec) => completeText({
+      provider: spec.provider, model: spec.modelId, temperature: spec.temperature, reasoningEffort: spec.reasoningEffort,
+      maxTokens: 1200,
+      messages: [{ role: "system", content: advisorSystem(template) }, { role: "user", content: question }],
+    }),
   });
+  return result;
 }
 
 /**
@@ -103,12 +108,16 @@ export async function runAiReview(
   const feedbackText = bad.slice(0, 15).map((b, i) =>
     `#${i + 1} QUESTION: ${b.question.slice(0, 600)}\nANSWER: ${b.answer.slice(0, 1500)}\nUSER COMMENT: ${b.comment ?? "(none)"}`
   ).join("\n\n");
-  const draft = await completeJson<{ title?: string; summary?: string; improvements?: unknown; risks?: unknown; new_prompt?: string }>({
-    provider: reviewer.provider, model: reviewer.modelId, reasoningEffort: reviewer.reasoningEffort, maxTokens: 4000,
-    messages: [
-      { role: "system", content: fillTemplate(reviewer.promptContent ?? "", { current_prompt: current.content, feedback: feedbackText }) },
-      { role: "user", content: "Write the improved prompt now. Reply with the JSON object only." },
-    ],
+  type Draft = { title?: string; summary?: string; improvements?: unknown; risks?: unknown; new_prompt?: string };
+  const { result: draft } = await runAi({
+    config: reviewer, tier: "advanced", task: "prompt_review", usage: { client: service, userId: null },
+    call: (spec) => completeJson<Draft>({
+      provider: spec.provider, model: spec.modelId, reasoningEffort: spec.reasoningEffort, maxTokens: Math.max(spec.maxTokens ?? 0, 4000),
+      messages: [
+        { role: "system", content: fillTemplate(reviewer.promptContent ?? "", { current_prompt: current.content, feedback: feedbackText }) },
+        { role: "user", content: "Write the improved prompt now. Reply with the JSON object only." },
+      ],
+    }),
   });
   const newPrompt = (draft.new_prompt ?? "").trim();
   if (newPrompt.length < 200) return { status: "skipped", reason: "The reviewer did not return a usable prompt" };
@@ -143,12 +152,15 @@ export async function runAiReview(
       const [a, b] = it.swap ? [it.proposed, it.current] : [it.current, it.proposed];
       return `QUESTION ${i + 1}: ${it.question}\n\nANSWER A:\n${a.slice(0, 2500)}\n\nANSWER B:\n${b.slice(0, 2500)}`;
     }).join("\n\n-----\n\n");
-    const verdict = await completeJson<{ scores?: { a?: number; b?: number; reason?: string }[] }>({
-      provider: judge.provider, model: judge.modelId, reasoningEffort: judge.reasoningEffort, maxTokens: 2000,
-      messages: [
-        { role: "system", content: fillTemplate(judge.promptContent ?? "", { pairs }) },
-        { role: "user", content: "Score every question now. Reply with the JSON object only." },
-      ],
+    const { result: verdict } = await runAi({
+      config: judge, tier: "standard", task: "answer_judge", usage: { client: service, userId: null },
+      call: (spec) => completeJson<{ scores?: { a?: number; b?: number; reason?: string }[] }>({
+        provider: spec.provider, model: spec.modelId, reasoningEffort: spec.reasoningEffort, maxTokens: 2000,
+        messages: [
+          { role: "system", content: fillTemplate(judge.promptContent ?? "", { pairs }) },
+          { role: "user", content: "Score every question now. Reply with the JSON object only." },
+        ],
+      }),
     });
 
     const clamp = (n: unknown) => Math.max(1, Math.min(10, Number(n) || 5));

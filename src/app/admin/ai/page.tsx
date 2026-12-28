@@ -1,4 +1,4 @@
-import { KeyRound } from "lucide-react";
+import { AlertTriangle, KeyRound } from "lucide-react";
 import { requireStaffPage } from "@/lib/admin/auth";
 import { can } from "@/lib/admin/permissions";
 import {
@@ -19,6 +19,12 @@ import type {
   AiEvaluationRun, AiFeedback, AiModelVersion, AiPromptVersion, AiReleaseHistory, AiUpdateProposal,
 } from "@/types/database";
 import { Badge } from "@/components/ui/badge";
+import { advancedDailyLimit, kigaliDayStart, TASK_LABELS, TASK_TIER, type AiTask } from "@/lib/ai/router";
+
+const TIER_INFO = {
+  advanced: { label: "Advanced", use: "Big business analysis: plans, forecasts, market and finance sections, deep-analysis chats." },
+  standard: { label: "Standard", use: "Everyday chat and simple tasks. Also used for research search and voice messages." },
+} as const;
 
 type EvalItem = {
   question: string; current_answer: string; proposed_answer: string;
@@ -56,6 +62,27 @@ export default async function AdminAiPage({ searchParams }: { searchParams: Prom
   const evalById = new Map<string, AiEvaluationRun>();
   const promptById = new Map<string, Pick<AiPromptVersion, "id" | "name" | "content">>();
   let loadError = modelError?.message ?? null;
+
+  // Usage of the two slots (models tab)
+  let usage: { label: string; today: number; week: number }[] = [];
+  let backupLastHour = 0;
+  if (tab === "models") {
+    const today = kigaliDayStart();
+    const week = new Date(Date.now() - 7 * 86400_000).toISOString();
+    const hourAgo = new Date(Date.now() - 3600_000).toISOString();
+    const count = async (since: string, f: (q: ReturnType<typeof base>) => ReturnType<typeof base>) =>
+      (await f(base().gte("created_at", since))).count ?? 0;
+    const base = () => supabase.from("ai_usage_log").select("id", { count: "exact", head: true });
+    const rows: [string, (q: ReturnType<typeof base>) => ReturnType<typeof base>][] = [
+      ["Answered by the advanced AI", (q) => q.eq("used_tier", "advanced")],
+      ["Answered by the standard AI", (q) => q.eq("used_tier", "standard")],
+      ["Backup used (first choice failed)", (q) => q.eq("fell_back", true)],
+      ["Daily limit reached (standard used instead)", (q) => q.eq("limited", true)],
+      ["Failed (no AI could answer)", (q) => q.is("used_tier", null)],
+    ];
+    usage = await Promise.all(rows.map(async ([label, f]) => ({ label, today: await count(today, f), week: await count(week, f) })));
+    backupLastHour = await count(hourAgo, (q) => q.eq("fell_back", true).eq("requested_tier", "advanced"));
+  }
 
   if (tab === "prompts") {
     const { data, error } = await supabase.from("ai_prompt_versions").select("*")
@@ -117,6 +144,100 @@ export default async function AdminAiPage({ searchParams }: { searchParams: Prom
 
       {tab === "models" && (
         <>
+          {backupLastHour > 0 && (
+            <Alert variant="destructive">
+              <AlertTriangle className="h-4 w-4" />
+              <AlertDescription>
+                In the last hour, {backupLastHour} advanced request{backupLastHour === 1 ? "" : "s"} couldn&apos;t reach the
+                advanced AI and {backupLastHour === 1 ? "was" : "were"} answered by the standard AI instead. Check the
+                provider&apos;s credits and API key (for OpenAI: platform.openai.com → Billing).
+              </AlertDescription>
+            </Alert>
+          )}
+
+          <div className="grid gap-4 md:grid-cols-2">
+            {(["advanced", "standard"] as const).map((tier) => {
+              const active = models.find((m) => m.is_active && m.tier === tier);
+              return (
+                <Card key={tier}>
+                  <CardHeader className="pb-2">
+                    <CardTitle className="text-base flex items-center gap-2">
+                      {TIER_INFO[tier].label} slot
+                      {active ? <Badge variant="secondary">{active.provider}</Badge> : <Badge variant="outline">empty</Badge>}
+                    </CardTitle>
+                    <CardDescription>{TIER_INFO[tier].use}</CardDescription>
+                  </CardHeader>
+                  <CardContent className="text-sm">
+                    {active ? (
+                      <>
+                        <p className="font-medium">{active.version_name}</p>
+                        <p className="font-mono text-xs text-muted-foreground">{active.model_id}</p>
+                        <p className="text-xs text-muted-foreground mt-1">Live since {active.activated_at ? formatDate(active.activated_at) : "—"}</p>
+                      </>
+                    ) : (
+                      <p className="text-muted-foreground">
+                        No active version. {tier === "advanced" ? "Everything uses the standard slot." : "The AI falls back to server settings."}
+                      </p>
+                    )}
+                    <p className="text-xs text-muted-foreground mt-3">
+                      If this slot fails, the other slot answers automatically.
+                      {tier === "advanced" && ` Each user gets ${advancedDailyLimit()} advanced answers a day (AI_ADVANCED_DAILY_LIMIT).`}
+                    </p>
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
+
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base">Usage</CardTitle>
+                <CardDescription>Today (Rwanda time) and the last 7 days.</CardDescription>
+              </CardHeader>
+              <CardContent className="p-0">
+                <Table>
+                  <TableHeader><TableRow>
+                    <TableHead /><TableHead className="text-right">Today</TableHead><TableHead className="text-right">7 days</TableHead>
+                  </TableRow></TableHeader>
+                  <TableBody>
+                    {usage.map((u) => (
+                      <TableRow key={u.label}>
+                        <TableCell className="text-sm">{u.label}</TableCell>
+                        <TableCell className="text-right tabular-nums">{u.today}</TableCell>
+                        <TableCell className="text-right tabular-nums">{u.week}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base">Which slot handles what</CardTitle>
+                <CardDescription>
+                  Chat messages asking for plans, forecasts, cash flow, loans, market or competitor analysis, strategy,
+                  or with several figures, use the advanced slot. So does the user&apos;s &quot;Deep analysis&quot; switch.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="p-0">
+                <Table>
+                  <TableBody>
+                    {(Object.keys(TASK_LABELS) as AiTask[]).map((t) => (
+                      <TableRow key={t}>
+                        <TableCell className="text-sm">{TASK_LABELS[t]}</TableCell>
+                        <TableCell className="text-right">
+                          {t === "chat" ? <Badge variant="outline">per message</Badge>
+                            : <Badge variant={TASK_TIER[t] === "advanced" ? "default" : "secondary"}>{TIER_INFO[TASK_TIER[t]].label}</Badge>}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </CardContent>
+            </Card>
+          </div>
+
           {canManage && (
             <Card>
               <CardHeader className="pb-3">
@@ -127,6 +248,10 @@ export default async function AdminAiPage({ searchParams }: { searchParams: Prom
                 <ActionForm action={createModelVersion} className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
                   <div className="space-y-1"><Label className="text-xs">Version name</Label>
                     <Input name="version_name" required placeholder="v2.1 — advisor upgrade" className="h-9" /></div>
+                  <div className="space-y-1"><Label className="text-xs">Slot</Label>
+                    <NativeSelect name="tier" className="w-full">
+                      <option value="advanced">Advanced (big analysis)</option><option value="standard">Standard (everyday)</option>
+                    </NativeSelect></div>
                   <div className="space-y-1"><Label className="text-xs">Provider</Label>
                     <NativeSelect name="provider" className="w-full">
                       <option value="openai">OpenAI</option><option value="gemini">Google Gemini</option>
@@ -152,18 +277,19 @@ export default async function AdminAiPage({ searchParams }: { searchParams: Prom
           <Card><CardContent className="p-0">
             <Table>
               <TableHeader><TableRow>
-                <TableHead>Version</TableHead><TableHead>Provider / model</TableHead><TableHead>Embedding</TableHead>
+                <TableHead>Version</TableHead><TableHead>Slot</TableHead><TableHead>Provider / model</TableHead><TableHead>Embedding</TableHead>
                 <TableHead>Config</TableHead><TableHead>Created</TableHead><TableHead>Status</TableHead>
                 {canManage && <TableHead className="text-right" />}
               </TableRow></TableHeader>
               <TableBody>
-                {models.length === 0 && <EmptyRow colSpan={canManage ? 7 : 6}>No model versions.</EmptyRow>}
+                {models.length === 0 && <EmptyRow colSpan={canManage ? 8 : 7}>No model versions.</EmptyRow>}
                 {models.map((m) => (
                   <TableRow key={m.id}>
                     <TableCell>
                       <p className="font-medium text-sm">{m.version_name}</p>
                       {m.notes && <p className="text-xs text-muted-foreground max-w-[240px]">{truncate(m.notes, 100)}</p>}
                     </TableCell>
+                    <TableCell><Badge variant={m.tier === "advanced" ? "default" : "secondary"}>{TIER_INFO[m.tier]?.label ?? m.tier}</Badge></TableCell>
                     <TableCell className="text-sm">{m.provider} · <span className="font-mono text-xs">{m.model_id}</span></TableCell>
                     <TableCell className="font-mono text-xs">{m.embedding_model}</TableCell>
                     <TableCell className="font-mono text-[11px] max-w-[220px] text-muted-foreground">{truncate(JSON.stringify(m.configuration), 80)}</TableCell>
@@ -173,7 +299,7 @@ export default async function AdminAiPage({ searchParams }: { searchParams: Prom
                       <TableCell className="text-right">
                         {!m.is_active && (
                           <ActionForm action={activateModelVersion}
-                            confirm={`Switch the live advisor to ${m.version_name} (${m.model_id})?`}>
+                            confirm={`Make ${m.version_name} (${m.model_id}) the live ${TIER_INFO[m.tier]?.label.toLowerCase() ?? m.tier} AI?`}>
                             <input type="hidden" name="version_id" value={m.id} />
                             <SubmitButton size="sm" className="h-8 text-xs">Activate</SubmitButton>
                           </ActionForm>

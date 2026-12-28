@@ -4,7 +4,24 @@ import type { ServiceClient } from "@/lib/supabase/service";
 
 type ServerClient = Awaited<ReturnType<typeof createClient>>;
 
+export type AiTier = "standard" | "advanced";
+
+/** One AI slot's active model: what to call and how. */
+export interface ModelSpec {
+  tier: AiTier;
+  provider: AiProvider;
+  modelId: string;
+  modelVersionId: string | null;
+  temperature: number | undefined;
+  maxTokens: number | undefined;
+  reasoningEffort: string | undefined;
+}
+
 export interface AiConfig {
+  /** Everyday tasks (Gemini). The top-level provider/model fields below mirror this slot. */
+  standard: ModelSpec;
+  /** Big business analysis (OpenAI). Null when no advanced version is active. */
+  advanced: ModelSpec | null;
   /** Which provider serves the active model version (its API key comes from env). */
   provider: AiProvider;
   modelId: string;
@@ -31,9 +48,22 @@ type ModelRow = {
   } | null;
 } | null;
 
-type RpcResult = { model: ModelRow; prompt: { id: string; content: string } | null } | null;
+type RpcResult = { model: ModelRow; advanced?: ModelRow; prompt: { id: string; content: string } | null } | null;
 
-function toAiConfig(model: ModelRow, prompt: { id: string; content: string } | null): AiConfig {
+function toModelSpec(model: NonNullable<ModelRow>, tier: AiTier): ModelSpec {
+  const conf = model.configuration ?? {};
+  return {
+    tier,
+    provider: normalizeProvider(model.provider),
+    modelId: model.model_id,
+    modelVersionId: model.id,
+    temperature: typeof conf.temperature === "number" ? conf.temperature : undefined,
+    maxTokens: typeof conf.max_tokens === "number" ? Math.min(conf.max_tokens, 8192) : 1500,
+    reasoningEffort: typeof conf.reasoning_effort === "string" ? conf.reasoning_effort : undefined,
+  };
+}
+
+function toAiConfig(model: ModelRow, prompt: { id: string; content: string } | null, advanced: ModelRow = null): AiConfig {
   const conf = model?.configuration ?? {};
   // No active version: fall back to env (AI_PROVIDER, then that provider's default model)
   const provider = normalizeProvider(model ? model.provider : process.env.AI_PROVIDER);
@@ -43,7 +73,13 @@ function toAiConfig(model: ModelRow, prompt: { id: string; content: string } | n
     (isGemini ? process.env.GEMINI_MODEL || "gemini-3.5-flash-lite" : process.env.OPENAI_MODEL || "gpt-4o-mini");
   const defaultEmbedding = isGemini ? "gemini-embedding-001" : process.env.OPENAI_EMBEDDING_MODEL || "text-embedding-3-small";
 
+  const temperature = typeof conf.temperature === "number" ? conf.temperature : undefined;
+  const maxTokens = typeof conf.max_tokens === "number" ? Math.min(conf.max_tokens, 4096) : 1500;
+  const reasoningEffort = typeof conf.reasoning_effort === "string" ? conf.reasoning_effort : undefined;
+
   return {
+    standard: { tier: "standard", provider, modelId, modelVersionId: model?.id ?? null, temperature, maxTokens, reasoningEffort },
+    advanced: advanced ? toModelSpec(advanced, "advanced") : null,
     provider,
     modelId,
     embeddingModel: model?.embedding_model || defaultEmbedding,
@@ -51,9 +87,9 @@ function toAiConfig(model: ModelRow, prompt: { id: string; content: string } | n
       (typeof conf.transcription_model === "string" && conf.transcription_model) ||
       (isGemini ? modelId : process.env.OPENAI_TRANSCRIBE_MODEL || "gpt-4o-transcribe"),
     modelVersionId: model?.id ?? null,
-    temperature: typeof conf.temperature === "number" ? conf.temperature : undefined,
-    maxTokens: typeof conf.max_tokens === "number" ? Math.min(conf.max_tokens, 4096) : 1500,
-    reasoningEffort: typeof conf.reasoning_effort === "string" ? conf.reasoning_effort : undefined,
+    temperature,
+    maxTokens,
+    reasoningEffort,
     promptVersionId: prompt?.id ?? null,
     promptContent: prompt?.content ?? null,
   };
@@ -66,19 +102,27 @@ function toAiConfig(model: ModelRow, prompt: { id: string; content: string } | n
 export async function getAiConfig(supabase: ServerClient, promptType: string): Promise<AiConfig> {
   const { data } = await supabase.rpc("get_active_ai_config", { p_prompt_type: promptType });
   const cfg = (data ?? null) as RpcResult;
-  return toAiConfig(cfg?.model ?? null, cfg?.prompt ?? null);
+  return toAiConfig(cfg?.model ?? null, cfg?.prompt ?? null, cfg?.advanced ?? null);
 }
 
 /** Same as getAiConfig, for background jobs that run with the service role (no signed-in user). */
 export async function getAiConfigAsService(service: ServiceClient, promptType: string): Promise<AiConfig> {
-  const [{ data: model }, { data: prompt }] = await Promise.all([
+  const activeModel = (tier: AiTier) =>
     service.from("ai_model_versions").select("id, model_id, provider, embedding_model, configuration")
-      .eq("is_active", true).order("activated_at", { ascending: false, nullsFirst: false }).limit(1).maybeSingle(),
+      .eq("is_active", true).eq("tier", tier)
+      .order("activated_at", { ascending: false, nullsFirst: false }).limit(1).maybeSingle();
+  const [{ data: model }, { data: advanced }, { data: prompt }] = await Promise.all([
+    activeModel("standard"),
+    activeModel("advanced"),
     service.from("ai_prompt_versions").select("id, content")
       .eq("is_active", true).eq("prompt_type", promptType)
       .order("activated_at", { ascending: false, nullsFirst: false }).limit(1).maybeSingle(),
   ]);
-  return toAiConfig((model ?? null) as ModelRow, (prompt ?? null) as { id: string; content: string } | null);
+  return toAiConfig(
+    (model ?? null) as ModelRow,
+    (prompt ?? null) as { id: string; content: string } | null,
+    (advanced ?? null) as ModelRow,
+  );
 }
 
 export function fillTemplate(template: string, vars: Record<string, string>): string {

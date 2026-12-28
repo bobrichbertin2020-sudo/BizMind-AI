@@ -11,6 +11,7 @@ import { isIP } from "node:net";
 import type { ServiceClient } from "@/lib/supabase/service";
 import { completeJson, embedTexts, toVector } from "@/lib/ai/llm";
 import { fillTemplate, getAiConfigAsService, type AiConfig } from "@/lib/ai/config";
+import { runAi } from "@/lib/ai/router";
 import type { Json } from "@/types/database";
 
 const MAX_PAGES_PER_JOB = 10;
@@ -219,12 +220,15 @@ async function extractInsights(service: ServiceClient, source: Source) {
       .eq("document_id", d.id).order("chunk_index").limit(6);
     const text = (chunks ?? []).map((c) => c.content).join("\n").slice(0, 7000);
     if (!text) continue;
-    const out = await completeJson<{ insights?: { title?: string; content?: string; insight_type?: string; confidence?: number }[] }>({
-      provider: cfg.provider, model: cfg.modelId, reasoningEffort: cfg.reasoningEffort, maxTokens: 1500,
-      messages: [
-        { role: "system", content: fillTemplate(cfg.promptContent ?? FALLBACK_INSIGHTS_PROMPT, { source: `${source.name} — ${d.title ?? ""}`, document: text }) },
-        { role: "user", content: "Reply with the JSON object only." },
-      ],
+    const { result: out } = await runAi({
+      config: cfg, tier: "standard", task: "research_insights", usage: { client: service, userId: null },
+      call: (spec) => completeJson<{ insights?: { title?: string; content?: string; insight_type?: string; confidence?: number }[] }>({
+        provider: spec.provider, model: spec.modelId, reasoningEffort: spec.reasoningEffort, maxTokens: 1500,
+        messages: [
+          { role: "system", content: fillTemplate(cfg.promptContent ?? FALLBACK_INSIGHTS_PROMPT, { source: `${source.name} — ${d.title ?? ""}`, document: text }) },
+          { role: "user", content: "Reply with the JSON object only." },
+        ],
+      }),
     });
     const rows = (out.insights ?? []).filter((x) => x.title && x.content).slice(0, 3).map((x) => ({
       country_code: source.country_code ?? "RW",

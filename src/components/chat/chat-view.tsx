@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import {
-  ArrowUp, Brain, Check, Copy, History, Lightbulb, Loader2, Mic, Save, Sparkles, Square, Store, X,
+  ArrowUp, Brain, Check, Copy, History, Lightbulb, Loader2, Mic, Save, Sparkles, Square, Store, Telescope, X,
 } from "lucide-react";
 import { isVoiceSupported, useVoiceRecorder } from "./use-voice-recorder";
 import { Button } from "@/components/ui/button";
@@ -55,6 +55,8 @@ export function ChatView(props: Props) {
   );
   const [input, setInput] = useState(props.initialPrompt ?? "");
   const [streaming, setStreaming] = useState(false);
+  // "Deep analysis": always use the advanced AI (within the daily limit)
+  const [deep, setDeep] = useState(false);
   const [savedIdeaId, setSavedIdeaId] = useState(props.savedIdeaId ?? null);
   const [saveOpen, setSaveOpen] = useState(false);
 
@@ -125,6 +127,7 @@ export function ChatView(props: Props) {
           businessId: isNew ? businessId : undefined,
           ideaId: isNew ? ideaId : undefined,
           assistantMessageId: assistantId,
+          deep,
         }),
         signal: controller.signal,
       });
@@ -132,6 +135,11 @@ export function ChatView(props: Props) {
       if (!res.ok || !res.body) {
         const err = (await res.json().catch(() => ({}))) as { error?: string };
         throw new Error(err.error ?? `Request failed (${res.status})`);
+      }
+
+      const limit = res.headers.get("X-AI-Limited");
+      if (limit) {
+        toast.info(`You've used today's ${limit} deep-analysis answers, so this one comes from the standard AI. The limit resets at midnight.`);
       }
 
       const newId = res.headers.get("X-Conversation-Id");
@@ -375,6 +383,13 @@ export function ChatView(props: Props) {
               placeholder={voiceSupported ? "Message BizMind… or press the mic to speak" : "Message BizMind…"}
               className="flex-1 resize-none bg-transparent py-1.5 text-[15px] outline-none placeholder:text-muted-foreground max-h-[200px]"
             />
+            <Button type="button" size="sm" variant={deep ? "default" : "ghost"}
+              className={cn("h-9 rounded-full shrink-0 px-3 text-xs", !deep && "text-muted-foreground")}
+              onClick={() => setDeep((d) => !d)} aria-pressed={deep}
+              title={deep ? "Deep analysis is on: answers use the advanced AI" : "Turn on deep analysis for plans, forecasts and big decisions"}>
+              <Telescope className="h-4 w-4" />
+              <span className="hidden sm:inline">Deep analysis</span>
+            </Button>
             {voiceSupported && !streaming && (
               <Button type="button" size="icon" variant="ghost" className="h-9 w-9 rounded-full shrink-0"
                 onClick={startVoice} aria-label="Speak your message" title="Speak your message">

@@ -368,6 +368,7 @@ export async function createModelVersion(fd: FormData): Promise<ActionResult> {
     const { data, error: dbError } = await ctx.supabase.from("ai_model_versions").insert({
       version_name: versionName,
       provider: z.enum(["openai", "gemini"], { message: "Choose OpenAI or Gemini" }).parse(str(fd, "provider") || "openai"),
+      tier: z.enum(["standard", "advanced"], { message: "Choose the standard or advanced slot" }).parse(str(fd, "tier") || "standard"),
       model_id: modelId,
       embedding_model: str(fd, "embedding_model") || "text-embedding-3-small",
       configuration,
@@ -396,7 +397,7 @@ export async function activateModelVersion(fd: FormData): Promise<ActionResult> 
     if (dbError) return fail(dbError);
     revalidatePath("/admin/ai");
     revalidatePath("/admin");
-    return { ok: true, message: "Model activated and release recorded" };
+    return { ok: true, message: "Model activated for its slot and release recorded" };
   } catch (e) {
     return fail(e);
   }
