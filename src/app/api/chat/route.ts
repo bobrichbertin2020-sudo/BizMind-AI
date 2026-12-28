@@ -8,6 +8,7 @@ import { FALLBACK_ADVISOR_PROMPT, fillTemplate, getAiConfig } from "@/lib/ai/con
 import { buildUserContext } from "@/lib/ai/context";
 import { buildKnowledgeContext } from "@/lib/ai/knowledge";
 import type { Json } from "@/types/database";
+import { atLimit, dailyMessageLimitText, getPlanUsage } from "@/lib/billing/limits";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -38,6 +39,15 @@ export async function POST(request: Request) {
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid request" }, { status: 400 });
   }
+  // ---- plan limit: AI messages per day (staff and unlimited plans pass) ----
+  const plan = await getPlanUsage(supabase);
+  if (plan && atLimit(plan, "ai_messages_per_day")) {
+    return NextResponse.json(
+      { error: dailyMessageLimitText(plan), code: "plan_limit", limit: "ai_messages_per_day" },
+      { status: 429 },
+    );
+  }
+
   const { message, greeting } = parsed.data;
   let { conversationId } = parsed.data;
   let businessId = parsed.data.businessId ?? null;
@@ -174,6 +184,9 @@ export async function POST(request: Request) {
       "Cache-Control": "no-cache, no-transform",
       "X-Conversation-Id": convId,
       "X-AI-Tier": choice.tier,
+      ...(plan && plan.limits.ai_messages_per_day >= 0
+        ? { "X-Plan-Messages-Left": String(Math.max(0, plan.limits.ai_messages_per_day - plan.usage.ai_messages_per_day - 1)) }
+        : {}),
       ...(choice.limited ? { "X-AI-Limited": String(choice.limit) } : {}),
     },
   });

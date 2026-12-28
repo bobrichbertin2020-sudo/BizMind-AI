@@ -17,6 +17,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { Industry, City, Business } from "@/types/database";
 import type { Database } from "@/types/database";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { atLimit, getPlanUsage, isPlanLimitError } from "@/lib/billing/limits";
 
 const schema = z.object({
   name: z.string().min(2, "Business name must be at least 2 characters"),
@@ -36,6 +38,7 @@ export default function NewBusinessPage() {
   const router = useRouter();
   const [industries, setIndustries] = useState<Industry[]>([]);
   const [cities, setCities] = useState<City[]>([]);
+  const [limitNote, setLimitNote] = useState<string | null>(null);
 
   const { register, handleSubmit, setValue, watch, formState: { errors, isSubmitting } } = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -49,6 +52,12 @@ export default function NewBusinessPage() {
     ]).then(([ind, cit]) => {
       setIndustries(ind.data || []);
       setCities(cit.data || []);
+    });
+    getPlanUsage(supabase).then((p) => {
+      if (p && atLimit(p, "businesses")) {
+        const n = p.limits.businesses;
+        setLimitNote(`Your ${p.planName} plan includes ${n} business profile${n === 1 ? "" : "s"}, and you've used ${n === 1 ? "it" : "them all"}. Upgrade your plan to add another business.`);
+      }
     });
   }, []);
 
@@ -73,6 +82,11 @@ export default function NewBusinessPage() {
     } as Database["public"]["Tables"]["businesses"]["Insert"]).select().single();
 
     if (error) {
+      if (isPlanLimitError(error)) {
+        setLimitNote(error.message);
+        toast.error(error.message);
+        return;
+      }
       toast.error("Failed to create business: " + error.message);
       return;
     }
@@ -97,6 +111,15 @@ export default function NewBusinessPage() {
           </p>
         </div>
       </div>
+
+      {limitNote && (
+        <Alert variant="destructive">
+          <AlertDescription className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <span>{limitNote}</span>
+            <Link href="/dashboard/subscription" className="shrink-0 font-medium underline underline-offset-4">See plans</Link>
+          </AlertDescription>
+        </Alert>
+      )}
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
         <Card>
@@ -197,7 +220,7 @@ export default function NewBusinessPage() {
           <Link href="/dashboard/business" className="flex-1">
             <Button type="button" variant="outline" className="w-full">Cancel</Button>
           </Link>
-          <Button type="submit" className="flex-1" disabled={isSubmitting}>
+          <Button type="submit" className="flex-1" disabled={isSubmitting || !!limitNote}>
             {isSubmitting ? (
               <><Loader2 className="h-4 w-4 animate-spin" /> Creating...</>
             ) : (

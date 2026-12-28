@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import Link from "next/link";
+import { getPlanUsage } from "@/lib/billing/limits";
+import { PlanUsageCard } from "@/components/billing/plan-usage";
 
 export const metadata = { title: "Subscription" };
 
@@ -14,9 +16,10 @@ export default async function SubscriptionPage() {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/auth/login");
 
-  const [plansResult, subResult] = await Promise.all([
+  const [plansResult, subResult, planUsage] = await Promise.all([
     supabase.from("subscription_plans").select("*").eq("is_active", true).order("sort_order"),
     supabase.from("subscriptions").select("*, subscription_plans(*)").eq("user_id", user.id).eq("status", "ACTIVE").maybeSingle(),
+    getPlanUsage(supabase),
   ]);
 
   type PlanRow = { id: string; name: string; slug: string; description: string | null; price_rwf: number; features: unknown; sort_order: number };
@@ -24,7 +27,7 @@ export default async function SubscriptionPage() {
 
   const plans = (plansResult.data || []) as PlanRow[];
   const currentSub = subResult.data as SubWithPlan | null;
-  const currentPlanSlug = currentSub?.subscription_plans?.slug || "free";
+  const currentPlanSlug = planUsage?.planSlug || currentSub?.subscription_plans?.slug || "free";
 
   return (
     <div className="max-w-5xl space-y-6">
@@ -51,6 +54,8 @@ export default async function SubscriptionPage() {
           </CardHeader>
         </Card>
       )}
+
+      {planUsage && <PlanUsageCard plan={planUsage} showUpgradeLink={false} />}
 
       {/* Plans grid */}
       <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-4">

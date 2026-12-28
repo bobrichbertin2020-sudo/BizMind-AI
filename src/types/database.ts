@@ -1692,6 +1692,14 @@ export interface Database {
         Args: { p_prompt_type: string };
         Returns: Json;
       };
+      my_plan_usage: {
+        Args: Record<string, never>;
+        Returns: Json;
+      };
+      plan_limit: {
+        Args: { p_user: string; p_key: string };
+        Returns: number;
+      };
       admin_platform_stats: {
         Args: Record<string, never>;
         Returns: Json;

@@ -10,6 +10,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { formatDate } from "@/lib/utils";
+import { PlanUsageCard } from "@/components/billing/plan-usage";
+import type { PlanUsage } from "@/lib/billing/limits";
 
 interface Props {
   profile: Profile | null;
@@ -17,6 +19,7 @@ interface Props {
   subscription: (Subscription & { subscription_plans: { name: string; price_rwf: number } | null }) | null;
   planCount: number;
   conversationCount: number;
+  planUsage: PlanUsage | null;
 }
 
 const QUICK_ACTIONS = [
@@ -60,6 +63,7 @@ export function DashboardOverview({
   subscription,
   planCount,
   conversationCount,
+  planUsage,
 }: Props) {
   const firstName = profile?.full_name?.split(" ")[0] || "there";
   const isFreePlan = !subscription || subscription.subscription_plans?.price_rwf === 0;
@@ -111,6 +115,8 @@ export function DashboardOverview({
         <StatCard title="Business Plans" value={planCount} description="created" icon={FileText} />
         <StatCard title="Advisor Chats" value={conversationCount} description="started" icon={MessageSquare} />
       </div>
+
+      {planUsage && <PlanUsageCard plan={planUsage} />}
 
       {/* Quick Actions */}
       <div>

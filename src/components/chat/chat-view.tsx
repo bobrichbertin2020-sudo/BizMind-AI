@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { toast } from "sonner";
 import {
@@ -49,6 +50,7 @@ export function ChatView(props: Props) {
   const { greeting, userName, businessId, businessName, ideaId, ideaTitle } = props;
   const { openHistory } = useChatUI();
 
+  const router = useRouter();
   const [conversationId, setConversationId] = useState(props.conversationId);
   const [messages, setMessages] = useState<UIMessage[]>(
     props.initialMessages.length ? props.initialMessages : [{ id: "greeting", role: "assistant", content: greeting }]
@@ -133,8 +135,20 @@ export function ChatView(props: Props) {
       });
 
       if (!res.ok || !res.body) {
-        const err = (await res.json().catch(() => ({}))) as { error?: string };
+        const err = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
+        if (err.code === "plan_limit") {
+          const e = new Error(err.error ?? "You've reached your plan's daily limit");
+          e.name = "PlanLimitError";
+          throw e;
+        }
         throw new Error(err.error ?? `Request failed (${res.status})`);
+      }
+
+      const left = res.headers.get("X-Plan-Messages-Left");
+      if (left !== null && Number(left) <= 2) {
+        toast.info(Number(left) === 0
+          ? "That was your last AI message for today on your plan. More tomorrow, or upgrade for more."
+          : `${left} AI message${left === "1" ? "" : "s"} left today on your plan.`);
       }
 
       const limit = res.headers.get("X-AI-Limited");
@@ -164,7 +178,14 @@ export function ChatView(props: Props) {
       notifyConversationsChanged();
     } catch (e) {
       if ((e as Error).name === "AbortError") return;
-      toast.error((e as Error).message || "Something went wrong");
+      if ((e as Error).name === "PlanLimitError") {
+        toast.error((e as Error).message, {
+          duration: 10000,
+          action: { label: "See plans", onClick: () => router.push("/dashboard/subscription") },
+        });
+      } else {
+        toast.error((e as Error).message || "Something went wrong");
+      }
       // Roll back the empty reply and give the user their text back
       setMessages((m) => {
         const reply = m.find((x) => x.id === assistantId);
