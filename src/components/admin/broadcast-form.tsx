@@ -31,6 +31,7 @@ export function BroadcastForm({ total, roleCounts, roles }: {
   const [role, setRole] = useState(roles[0]?.value ?? "");
   const [lang, setLang] = useState<(typeof LANGS)[number]["code"]>("en");
   const [text, setText] = useState<Record<string, string>>({});
+  const [byEmail, setByEmail] = useState(false);
 
   const set = (k: string, v: string) => setText((t) => ({ ...t, [k]: v }));
   const filled = LANGS.filter((l) => text[`title_${l.code}`]?.trim() && text[`body_${l.code}`]?.trim());
@@ -41,13 +42,14 @@ export function BroadcastForm({ total, roleCounts, roles }: {
 
   function submit(fd: FormData) {
     if (!filled.length) return void toast.error("Write a title and a message in at least one language");
-    if (!window.confirm(`Send this message to ${who}?`)) return;
+    if (!window.confirm(`Send this message to ${who}${byEmail ? ", also by email" : ""}?`)) return;
     start(async () => {
       const r = await sendBroadcast(fd);
       if (!r.ok) return void toast.error(r.error);
       toast.success(r.message ?? "Sent");
       formRef.current?.reset();
       setText({});
+      setByEmail(false);
       router.refresh();
     });
   }
@@ -113,6 +115,18 @@ export function BroadcastForm({ total, roleCounts, roles }: {
         <Input id="link" name="link" placeholder="/dashboard/chat or https://…" maxLength={300} />
         <p className="text-xs text-muted-foreground">Where the notification opens when pressed.</p>
       </div>
+
+      <label htmlFor="send_email" className="flex cursor-pointer items-start gap-3 rounded-md border p-3 hover:bg-accent/40">
+        <input id="send_email" name="send_email" type="checkbox" checked={byEmail} onChange={(e) => setByEmail(e.target.checked)}
+          className="mt-0.5 h-5 w-5 shrink-0 accent-brand-600" />
+        <span>
+          <span className="block text-sm font-medium">Also send by email</span>
+          <span className="block text-xs text-muted-foreground">
+            In each person&apos;s language. Messages to many people skip those who turned off &quot;News from BizMind&quot; emails.
+            Your email service may limit how many emails go out each day.
+          </span>
+        </span>
+      </label>
 
       {preview && (
         <div>

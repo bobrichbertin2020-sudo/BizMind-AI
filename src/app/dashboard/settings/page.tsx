@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { Suspense, useState, useEffect } from "react";
+import { useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -30,15 +31,28 @@ const profileSchema = z.object({
   bio: z.string().max(300, "Bio must be under 300 characters").optional(),
 });
 
+const SETTINGS_TABS = ["profile", "security", "notifications"] as const;
+
 export default function SettingsPage() {
+  return (
+    <Suspense>
+      <SettingsContent />
+    </Suspense>
+  );
+}
+
+function SettingsContent() {
+  const tabParam = useSearchParams().get("tab");
+  const startTab = (SETTINGS_TABS as readonly string[]).includes(tabParam ?? "") ? tabParam! : "profile";
   const [profile, setProfile] = useState<Profile | null>(null);
   const [email, setEmail] = useState("");
   const [sendingReset, setSendingReset] = useState(false);
   const [savingLang, setSavingLang] = useState<UiLang | null>(null);
-  const [savingPref, setSavingPref] = useState<NotificationSettingKey | null>(null);
+  const [savingPref, setSavingPref] = useState<string | null>(null);
   const prefs = (profile?.notification_prefs ?? {}) as Record<string, boolean>;
 
-  async function savePref(key: NotificationSettingKey, on: boolean) {
+  /** key is a kind ("stock") or its email switch ("email_stock"). */
+  async function savePref(key: NotificationSettingKey | `email_${NotificationSettingKey}`, on: boolean) {
     if (!profile) return;
     const next = { ...prefs, [key]: on };
     setSavingPref(key);
@@ -108,7 +122,7 @@ export default function SettingsPage() {
         <p className="text-muted-foreground text-sm mt-1">Manage your account and preferences.</p>
       </div>
 
-      <Tabs defaultValue="profile">
+      <Tabs defaultValue={startTab}>
         <TabsList>
           <TabsTrigger value="profile"><User className="h-4 w-4 mr-1.5" />Profile</TabsTrigger>
           <TabsTrigger value="security"><Shield className="h-4 w-4 mr-1.5" />Security</TabsTrigger>
@@ -239,26 +253,45 @@ export default function SettingsPage() {
           <Card>
             <CardHeader>
               <CardTitle className="text-base">Notification Preferences</CardTitle>
-              <CardDescription>Choose what appears under the bell. Notifications about your account and security are always on.</CardDescription>
+              <CardDescription>
+                Choose what appears under the bell, and what also comes by email{email ? <> to <span className="font-medium text-foreground break-all">{email}</span></> : null}.
+              </CardDescription>
             </CardHeader>
             <CardContent className="divide-y">
+              <div className="flex justify-end gap-3 pb-2 text-xs font-medium text-muted-foreground" aria-hidden>
+                <span className="w-11 text-center">App</span>
+                <span className="w-11 text-center">Email</span>
+              </div>
               {NOTIFICATION_SETTINGS.map((n) => {
                 const lang = toUiLang(profile?.language);
                 const on = prefs[n.key] !== false;
+                const emailKey = `email_${n.key}` as const;
+                const emailOn = on && prefs[emailKey] !== false;
                 return (
-                  <div key={n.key} className="flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0">
+                  <div key={n.key} className="flex items-center justify-between gap-4 py-3">
                     <div className="min-w-0">
                       <Label htmlFor={`pref-${n.key}`} className="text-sm font-medium">{n.label[lang]}</Label>
                       <p className="text-xs text-muted-foreground">{n.help[lang]}</p>
                     </div>
-                    <div className="flex items-center gap-2">
-                      {savingPref === n.key && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
-                      <Switch id={`pref-${n.key}`} checked={on} disabled={!profile || !!savingPref}
-                        onCheckedChange={(v) => savePref(n.key, v)} />
+                    <div className="flex shrink-0 items-center gap-3">
+                      {(savingPref === n.key || savingPref === emailKey) && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
+                      <span className="flex w-11 justify-center">
+                        <Switch id={`pref-${n.key}`} checked={on} disabled={!profile || !!savingPref}
+                          aria-label={`${n.label.en}: in the app`}
+                          onCheckedChange={(v) => savePref(n.key, v)} />
+                      </span>
+                      <span className="flex w-11 justify-center">
+                        <Switch id={`pref-${emailKey}`} checked={emailOn} disabled={!profile || !!savingPref || !on}
+                          aria-label={`${n.label.en}: by email`}
+                          onCheckedChange={(v) => savePref(emailKey, v)} />
+                      </span>
                     </div>
                   </div>
                 );
               })}
+              <p className="pt-3 text-xs text-muted-foreground">
+                Your account, security and payments: always in the app and by email.
+              </p>
             </CardContent>
           </Card>
         </TabsContent>

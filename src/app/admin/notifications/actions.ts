@@ -16,6 +16,7 @@ const schema = z.object({
     .refine((v) => !v || v.startsWith("/") || /^https:\/\//.test(v), "The link must start with / (a page in BizMind) or https://"),
   title_en: text(120), title_rw: text(120), title_fr: text(120),
   body_en: text(1000), body_rw: text(1000), body_fr: text(1000),
+  send_email: z.literal("on").optional(),
 });
 
 /** Admin → Notifications: send a message to everyone, one role, or one user (platform admins only). */
@@ -48,7 +49,7 @@ export async function sendBroadcast(fd: FormData): Promise<ActionResult> {
   const svc = createServiceClient();
   const { data: row, error: insErr } = await svc.from("notification_broadcasts").insert({
     created_by: ctx.user.id, audience: v.audience, audience_value: audienceValue,
-    title: title as Json, body: body as Json, link: v.link || null,
+    title: title as Json, body: body as Json, link: v.link || null, send_email: v.send_email === "on",
   }).select("id").single();
   if (insErr || !row) return { ok: false, error: insErr?.message ?? "Couldn't save the message" };
 
@@ -56,8 +57,9 @@ export async function sendBroadcast(fd: FormData): Promise<ActionResult> {
   if (sendErr) return { ok: false, error: sendErr.message };
 
   await logAdminAction(ctx, "notification.broadcast", "notification_broadcast", row.id, {
-    audience: v.audience, audience_value: v.audience === "user" ? v.email : audienceValue, languages: langs, recipients: sent ?? 0,
+    audience: v.audience, audience_value: v.audience === "user" ? v.email : audienceValue, languages: langs, recipients: sent ?? 0, email: v.send_email === "on",
   });
   revalidatePath("/admin/notifications");
-  return { ok: true, message: `Sent to ${sent ?? 0} ${sent === 1 ? "person" : "people"}` };
+  const who = `${sent ?? 0} ${sent === 1 ? "person" : "people"}`;
+  return { ok: true, message: v.send_email === "on" ? `Sent to ${who}. Emails go out within a few minutes.` : `Sent to ${who}` };
 }

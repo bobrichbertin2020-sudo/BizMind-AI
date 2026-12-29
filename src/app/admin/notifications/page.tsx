@@ -24,6 +24,7 @@ export default async function AdminNotificationsPage() {
 
   const rows = (history ?? []) as NotificationBroadcast[];
   const readBy = new Map((reads ?? []).map((r) => [r.broadcast_id, Number(r.read_count)]));
+  const emailedBy = new Map((reads ?? []).map((r) => [r.broadcast_id, Number(r.email_count)]));
   const senderIds = [...new Set(rows.map((r) => r.created_by).filter(Boolean))] as string[];
   const { data: senders } = senderIds.length
     ? await supabase.from("profiles").select("id, full_name").in("id", senderIds)
@@ -48,7 +49,7 @@ export default async function AdminNotificationsPage() {
           <CardTitle className="text-base">New message</CardTitle>
           <CardDescription>
             Write it in at least one language. Users see the version in their own language, or the one you wrote.
-            Messages to many people skip users who turned off &quot;News from BizMind&quot;; a message to one user always arrives.
+            Messages to many people skip users who turned off &quot;News from BizMind&quot;; a message to one user always arrives. Tick &quot;Also send by email&quot; to email it too.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -69,10 +70,11 @@ export default async function AdminNotificationsPage() {
                 <TableHead>To</TableHead>
                 <TableHead className="text-right">Received</TableHead>
                 <TableHead className="text-right">Read</TableHead>
+                <TableHead className="text-right">Emailed</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {rows.length === 0 && <EmptyRow colSpan={5}>No messages sent yet.</EmptyRow>}
+              {rows.length === 0 && <EmptyRow colSpan={6}>No messages sent yet.</EmptyRow>}
               {rows.map((b) => (
                 <TableRow key={b.id}>
                   <TableCell className="whitespace-nowrap text-sm">
@@ -88,6 +90,9 @@ export default async function AdminNotificationsPage() {
                   <TableCell className="text-right text-sm">
                     {readBy.get(b.id) ?? 0}
                     {b.recipients > 0 && <span className="text-xs text-muted-foreground"> ({Math.round(((readBy.get(b.id) ?? 0) / b.recipients) * 100)}%)</span>}
+                  </TableCell>
+                  <TableCell className="text-right text-sm">
+                    {b.send_email ? emailedBy.get(b.id) ?? 0 : <span className="text-muted-foreground">—</span>}
                   </TableCell>
                 </TableRow>
               ))}

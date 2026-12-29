@@ -97,6 +97,8 @@ export interface Database {
         Row: {
           id: string; user_id: string; type: string; data: Json; link: string | null;
           dedupe_key: string | null; broadcast_id: string | null; read_at: string | null; created_at: string;
+          email_status: "pending" | "sending" | "sent" | "failed" | "skipped" | null;
+          email_attempts: number; email_claimed_at: string | null; emailed_at: string | null;
         };
         Insert: { user_id: string; type: string; data?: Json; link?: string | null; dedupe_key?: string | null; broadcast_id?: string | null };
         /** Users may only change read_at */
@@ -106,11 +108,11 @@ export interface Database {
       notification_broadcasts: {
         Row: {
           id: string; created_by: string | null; audience: "all" | "role" | "user"; audience_value: string | null;
-          title: Json; body: Json; link: string | null; recipients: number; created_at: string;
+          title: Json; body: Json; link: string | null; recipients: number; send_email: boolean; created_at: string;
         };
         Insert: {
           created_by?: string | null; audience: "all" | "role" | "user"; audience_value?: string | null;
-          title: Json; body: Json; link?: string | null;
+          title: Json; body: Json; link?: string | null; send_email?: boolean;
         };
         Update: { recipients?: number };
         Relationships: [];
@@ -1800,7 +1802,18 @@ export interface Database {
       };
       broadcast_read_counts: {
         Args: Record<string, never>;
-        Returns: { broadcast_id: string; read_count: number }[];
+        Returns: { broadcast_id: string; read_count: number; email_count: number }[];
+      };
+      claim_notification_emails: {
+        Args: { p_limit?: number };
+        Returns: {
+          id: string; user_id: string; type: string; data: Json; link: string | null; created_at: string;
+          email: string | null; full_name: string | null; language: string | null;
+        }[];
+      };
+      finish_notification_emails: {
+        Args: { p_sent: string[]; p_failed: string[]; p_skipped: string[] };
+        Returns: undefined;
       };
       billing_enabled: {
         Args: Record<string, never>;
