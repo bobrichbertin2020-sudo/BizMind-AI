@@ -3,6 +3,7 @@ import { isCronAuthorized } from "@/lib/cron/auth";
 import { createServiceClient } from "@/lib/supabase/service";
 import { refreshPayment } from "@/lib/payments/service";
 import { isBillingEnabled } from "@/lib/billing/switch";
+import { notifyUser } from "@/lib/notify";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -34,7 +35,21 @@ export async function GET(request: Request) {
     const { data: pastDue } = await svc.from("subscriptions").update({ status: "PAST_DUE" })
       .eq("status", "ACTIVE").lt("expires_at", new Date().toISOString()).select("id");
 
-    return NextResponse.json({ checked, ended: ended?.length ?? 0, past_due: pastDue?.length ?? 0 });
+    // Plans ending within 3 days: one reminder per period
+    const { data: ending } = await svc.from("subscriptions").select("id, user_id, expires_at, subscription_plans(name)")
+      .eq("status", "ACTIVE").gte("expires_at", new Date().toISOString())
+      .lte("expires_at", new Date(Date.now() + 3 * 24 * 3600_000).toISOString());
+    for (const s of ending ?? []) {
+      if (!s.expires_at) continue;
+      const plan = (s.subscription_plans as { name?: string } | null)?.name ?? "";
+      await notifyUser({
+        userId: s.user_id, type: "plan_ending", link: "/dashboard/subscription",
+        data: { plan, until: new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", timeZone: "Africa/Kigali" }).format(new Date(s.expires_at)) },
+        dedupeKey: `plan_ending:${s.id}:${s.expires_at}`,
+      });
+    }
+
+    return NextResponse.json({ checked, ended: ended?.length ?? 0, past_due: pastDue?.length ?? 0, reminded: ending?.length ?? 0 });
   } catch (e) {
     console.error("[cron/billing]", e);
     return NextResponse.json({ error: (e as Error).message }, { status: 500 });

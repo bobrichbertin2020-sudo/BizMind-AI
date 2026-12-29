@@ -58,6 +58,8 @@ export interface Database {
           is_suspended: boolean;
           suspended_at: string | null;
           suspended_reason: string | null;
+          /** {"ai_tasks": false, ...}: missing = on (migration 032) */
+          notification_prefs: Json;
           created_at: string;
           updated_at: string;
         };
@@ -86,8 +88,31 @@ export interface Database {
           is_suspended?: boolean;
           suspended_at?: string | null;
           suspended_reason?: string | null;
+          notification_prefs?: Json;
           updated_at?: string;
         };
+        Relationships: [];
+      };
+      notifications: {
+        Row: {
+          id: string; user_id: string; type: string; data: Json; link: string | null;
+          dedupe_key: string | null; broadcast_id: string | null; read_at: string | null; created_at: string;
+        };
+        Insert: { user_id: string; type: string; data?: Json; link?: string | null; dedupe_key?: string | null; broadcast_id?: string | null };
+        /** Users may only change read_at */
+        Update: { read_at?: string | null };
+        Relationships: [];
+      };
+      notification_broadcasts: {
+        Row: {
+          id: string; created_by: string | null; audience: "all" | "role" | "user"; audience_value: string | null;
+          title: Json; body: Json; link: string | null; recipients: number; created_at: string;
+        };
+        Insert: {
+          created_by?: string | null; audience: "all" | "role" | "user"; audience_value?: string | null;
+          title: Json; body: Json; link?: string | null;
+        };
+        Update: { recipients?: number };
         Relationships: [];
       };
       organizations: {
@@ -1765,6 +1790,18 @@ export interface Database {
         Args: Record<string, never>;
         Returns: { provider: string; display_name: string; environment: string }[];
       };
+      notify: {
+        Args: { p_user: string; p_type: string; p_data?: Json; p_link?: string | null; p_dedupe?: string | null };
+        Returns: string | null;
+      };
+      send_broadcast: {
+        Args: { p_broadcast: string };
+        Returns: number;
+      };
+      broadcast_read_counts: {
+        Args: Record<string, never>;
+        Returns: { broadcast_id: string; read_count: number }[];
+      };
       billing_enabled: {
         Args: Record<string, never>;
         Returns: boolean;
@@ -1873,3 +1910,5 @@ export type IdeaInventoryLine = Database["public"]["Tables"]["idea_inventory_lin
 export type IdeaRevision = Database["public"]["Tables"]["idea_revisions"]["Row"];
 export type KnowledgeChunk = Database["public"]["Tables"]["knowledge_chunks"]["Row"];
 export type AiEvaluationRun = Database["public"]["Tables"]["ai_evaluation_runs"]["Row"];
+export type AppNotification = Database["public"]["Tables"]["notifications"]["Row"];
+export type NotificationBroadcast = Database["public"]["Tables"]["notification_broadcasts"]["Row"];

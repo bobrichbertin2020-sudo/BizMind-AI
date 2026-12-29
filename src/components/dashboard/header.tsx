@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Menu, Bell, Moon, Sun, LogOut, User, Settings, Home } from "lucide-react";
+import { Menu, Moon, Sun, LogOut, User, Settings, Home } from "lucide-react";
 import { useTheme } from "next-themes";
 import { toast } from "sonner";
 import type { User as SupabaseUser } from "@supabase/supabase-js";
@@ -15,6 +15,7 @@ import {
   DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { getInitials } from "@/lib/utils";
+import { NotificationBell } from "@/components/notifications/bell";
 
 interface Props {
   user: SupabaseUser;
@@ -69,9 +70,7 @@ export function DashboardHeader({ user, profile, onMenuClick, homeHref = "/dashb
         </Button>
 
         {/* Notifications */}
-        <Button variant="ghost" size="icon" className="h-10 w-10" aria-label="Notifications">
-          <Bell className="h-4 w-4" />
-        </Button>
+        <NotificationBell userId={user.id} language={profile.language} />
 
         {/* User menu */}
         <DropdownMenu>

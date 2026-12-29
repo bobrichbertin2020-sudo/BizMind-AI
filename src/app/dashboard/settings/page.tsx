@@ -19,6 +19,8 @@ import { authCallbackUrl, friendlyAuthError } from "@/lib/auth/email-links";
 import { ConnectedAccounts } from "@/components/auth/connected-accounts";
 import type { Profile } from "@/types/database";
 import { LANGUAGE_LABELS, toUiLang, UI_LANGS, type UiLang } from "@/lib/ai/language";
+import { NOTIFICATION_SETTINGS, type NotificationSettingKey } from "@/lib/notifications";
+import { Switch } from "@/components/ui/switch";
 
 import type { Database } from "@/types/database";
 
@@ -33,6 +35,23 @@ export default function SettingsPage() {
   const [email, setEmail] = useState("");
   const [sendingReset, setSendingReset] = useState(false);
   const [savingLang, setSavingLang] = useState<UiLang | null>(null);
+  const [savingPref, setSavingPref] = useState<NotificationSettingKey | null>(null);
+  const prefs = (profile?.notification_prefs ?? {}) as Record<string, boolean>;
+
+  async function savePref(key: NotificationSettingKey, on: boolean) {
+    if (!profile) return;
+    const next = { ...prefs, [key]: on };
+    setSavingPref(key);
+    setProfile({ ...profile, notification_prefs: next }); // show the change at once
+    const { error } = await createClient().from("profiles")
+      .update({ notification_prefs: next, updated_at: new Date().toISOString() } as Database["public"]["Tables"]["profiles"]["Update"])
+      .eq("id", profile.id);
+    setSavingPref(null);
+    if (error) {
+      setProfile({ ...profile, notification_prefs: prefs });
+      toast.error("Couldn't save: " + error.message);
+    }
+  }
 
   async function saveLanguage(lang: UiLang) {
     if (!profile || toUiLang(profile.language) === lang) return;
@@ -220,10 +239,26 @@ export default function SettingsPage() {
           <Card>
             <CardHeader>
               <CardTitle className="text-base">Notification Preferences</CardTitle>
-              <CardDescription>Choose what notifications you receive.</CardDescription>
+              <CardDescription>Choose what appears under the bell. Notifications about your account and security are always on.</CardDescription>
             </CardHeader>
-            <CardContent>
-              <p className="text-sm text-muted-foreground">Notification settings coming soon.</p>
+            <CardContent className="divide-y">
+              {NOTIFICATION_SETTINGS.map((n) => {
+                const lang = toUiLang(profile?.language);
+                const on = prefs[n.key] !== false;
+                return (
+                  <div key={n.key} className="flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0">
+                    <div className="min-w-0">
+                      <Label htmlFor={`pref-${n.key}`} className="text-sm font-medium">{n.label[lang]}</Label>
+                      <p className="text-xs text-muted-foreground">{n.help[lang]}</p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {savingPref === n.key && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
+                      <Switch id={`pref-${n.key}`} checked={on} disabled={!profile || !!savingPref}
+                        onCheckedChange={(v) => savePref(n.key, v)} />
+                    </div>
+                  </div>
+                );
+              })}
             </CardContent>
           </Card>
         </TabsContent>

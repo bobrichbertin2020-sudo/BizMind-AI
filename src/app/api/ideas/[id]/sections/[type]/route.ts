@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { friendlyAiError } from "@/lib/ai/llm";
 import { generateSection } from "@/lib/idea-workspace";
 import { SECTION_ORDER } from "@/lib/idea-sections";
+import { notifyUser } from "@/lib/notify";
 import type { BusinessIdea, IdeaSectionType } from "@/types/database";
 
 export const runtime = "nodejs";
@@ -43,6 +44,17 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
   try {
     const v = await generateSection(supabase, idea as BusinessIdea, section.id, type, body.data?.instruction);
+
+    // Notifications: a redone section, or the first time every section is ready
+    const link = `/dashboard/ideas/${id}`;
+    if (v.version_no > 1) {
+      await notifyUser({ userId: user.id, type: "idea_updated", data: { idea_id: id, title: idea.title, section: type }, link });
+    } else {
+      const { data: all } = await supabase.from("idea_sections").select("status").eq("idea_id", id);
+      if (all && all.length >= SECTION_ORDER.length && all.every((s) => s.status === "ready")) {
+        await notifyUser({ userId: user.id, type: "idea_ready", data: { idea_id: id, title: idea.title }, link, dedupeKey: `idea_ready:${id}` });
+      }
+    }
     return NextResponse.json({ ok: true, versionNo: v.version_no });
   } catch (e) {
     console.error(`[ideas/sections/${type}]`, e);

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { User } from "@supabase/supabase-js";
 import {
-  ArrowLeft, Building2, CreditCard, Database, FlaskConical,
+  ArrowLeft, Bell, Building2, CreditCard, Database, FlaskConical,
   LayoutDashboard, ScrollText, Sparkles, Users, X,
 } from "lucide-react";
 import type { Profile } from "@/types/database";
@@ -22,6 +22,7 @@ const NAV: { href: string; label: string; icon: React.ElementType; permission: P
   { href: "/admin/research", label: "Research & Knowledge", icon: FlaskConical, permission: "research.view" },
   { href: "/admin/ai", label: "AI Models & Prompts", icon: Sparkles, permission: "ai.view" },
   { href: "/admin/reference", label: "Reference Data", icon: Database, permission: "reference.view" },
+  { href: "/admin/notifications", label: "Notifications", icon: Bell, permission: "notifications.send" },
   { href: "/admin/audit", label: "Audit Log", icon: ScrollText, permission: "audit.view" },
 ];
 

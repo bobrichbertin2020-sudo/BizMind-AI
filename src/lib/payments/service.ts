@@ -10,6 +10,10 @@ import { decryptSecrets } from "./crypto";
 import { GatewayError, gatewayFor, type ProviderId, type ProviderSettings } from "./gateways";
 import { validatePhoneFor, type Network } from "./phone";
 import { isBillingEnabled } from "@/lib/billing/switch";
+import { notifyUser } from "@/lib/notify";
+
+const kigaliDate = (iso: string) =>
+  new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Kigali" }).format(new Date(iso));
 
 export const PROVIDER_IDS: ProviderId[] = ["MTN_MOMO", "AIRTEL_MONEY", "TEST"];
 export const PROMPT_MINUTES = 10;       // after this, a waiting payment counts as expired
@@ -183,11 +187,19 @@ export async function refreshPayment(svc: ServiceClient, paymentId: string, opts
   if (status.status === "SUCCESSFUL") {
     // MTN reports the amount; Airtel and test payments confirm our own transaction (with our amount)
     const reported = status.amount ?? Number(payment.amount);
-    const { error } = await svc.rpc("complete_payment", {
+    const { data: done, error } = await svc.rpc("complete_payment", {
       p_payment_id: payment.id,
       p_reported_amount: reported,
       p_financial_id: status.financialId ?? undefined,
     });
+    const result = (done ?? {}) as { already?: boolean; plan_name?: string; period_end?: string };
+    if (!error && !result.already) {
+      await notifyUser({
+        userId: payment.user_id, type: "payment_success", link: "/dashboard/subscription",
+        data: { plan: result.plan_name ?? "", until: result.period_end ? kigaliDate(result.period_end) : "" },
+        dedupeKey: `payment_success:${payment.id}`,
+      });
+    }
     if (error) {
       console.error("[payments] complete", error.message);
       await svc.from("payments").update({
@@ -196,6 +208,10 @@ export async function refreshPayment(svc: ServiceClient, paymentId: string, opts
       }).eq("id", payment.id);
     }
   } else if (status.status === "FAILED") {
+    await notifyUser({
+      userId: payment.user_id, type: "payment_failed", link: "/dashboard/subscription",
+      data: { reason: status.reason }, dedupeKey: `payment_failed:${payment.id}`,
+    });
     await svc.from("payments").update({
       status: "FAILED", failure_reason: status.reason, checked_at: new Date().toISOString(),
       metadata: { ...meta, timed_out: false } as Json,

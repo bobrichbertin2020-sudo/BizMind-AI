@@ -37,6 +37,8 @@ export const PERMISSIONS = {
   "reference.manage": PLATFORM,
 
   "audit.view": PLATFORM,
+
+  "notifications.send": PLATFORM,
 } as const satisfies Record<string, UserRole[]>;
 
 export type Permission = keyof typeof PERMISSIONS;
