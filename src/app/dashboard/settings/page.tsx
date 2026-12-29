@@ -5,7 +5,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
-import { Loader2, User, Shield, Bell } from "lucide-react";
+import { Check, Languages, Loader2, User, Shield, Bell } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,10 +14,12 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Separator } from "@/components/ui/separator";
-import { getInitials } from "@/lib/utils";
+import { cn, getInitials } from "@/lib/utils";
 import { authCallbackUrl, friendlyAuthError } from "@/lib/auth/email-links";
 import { ConnectedAccounts } from "@/components/auth/connected-accounts";
 import type { Profile } from "@/types/database";
+import { LANGUAGE_LABELS, toUiLang, UI_LANGS, type UiLang } from "@/lib/ai/language";
+
 import type { Database } from "@/types/database";
 
 const profileSchema = z.object({
@@ -30,6 +32,19 @@ export default function SettingsPage() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [email, setEmail] = useState("");
   const [sendingReset, setSendingReset] = useState(false);
+  const [savingLang, setSavingLang] = useState<UiLang | null>(null);
+
+  async function saveLanguage(lang: UiLang) {
+    if (!profile || toUiLang(profile.language) === lang) return;
+    setSavingLang(lang);
+    const { error } = await createClient().from("profiles")
+      .update({ language: lang, updated_at: new Date().toISOString() } as Database["public"]["Tables"]["profiles"]["Update"])
+      .eq("id", profile.id);
+    setSavingLang(null);
+    if (error) return void toast.error("Couldn't save your language: " + error.message);
+    setProfile({ ...profile, language: lang });
+    toast.success(`Language set to ${LANGUAGE_LABELS[lang]}`);
+  }
 
   const { register, handleSubmit, reset, formState: { errors, isSubmitting, isDirty } } = useForm<z.infer<typeof profileSchema>>({
     resolver: zodResolver(profileSchema),
@@ -130,6 +145,40 @@ export default function SettingsPage() {
                   </Button>
                 </div>
               </form>
+            </CardContent>
+          </Card>
+
+          <Card className="mt-4">
+            <CardHeader>
+              <CardTitle className="text-base flex items-center gap-2"><Languages className="h-4 w-4" />Preferred language</CardTitle>
+              <CardDescription>
+                BizMind greets you in this language and uses it when it can&apos;t tell which language you wrote in.
+                It always answers in the language you write in.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Preferred language">
+                {UI_LANGS.map((l) => {
+                  const active = !!profile && toUiLang(profile.language) === l;
+                  return (
+                    <button
+                      key={l}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      disabled={!profile || !!savingLang}
+                      onClick={() => saveLanguage(l)}
+                      className={cn(
+                        "flex min-h-11 items-center justify-between rounded-lg border px-3 py-2 text-sm transition-colors",
+                        active ? "border-brand-500 bg-brand-50 font-medium dark:bg-brand-950/30" : "hover:bg-accent"
+                      )}
+                    >
+                      {LANGUAGE_LABELS[l]}
+                      {savingLang === l ? <Loader2 className="h-4 w-4 animate-spin" /> : active && <Check className="h-4 w-4 text-brand-600" />}
+                    </button>
+                  );
+                })}
+              </div>
             </CardContent>
           </Card>
         </TabsContent>

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { toast } from "sonner";
 import {
-  ArrowUp, Brain, Check, Copy, History, Lightbulb, Loader2, Mic, Save, Sparkles, Square, Store, Telescope, X,
+  ArrowUp, Brain, Check, Copy, History, Languages, Lightbulb, Loader2, Mic, Save, Sparkles, Square, Store, Telescope, X,
 } from "lucide-react";
 import { isVoiceSupported, useVoiceRecorder } from "./use-voice-recorder";
 import { Button } from "@/components/ui/button";
@@ -15,6 +15,7 @@ import { Markdown } from "./markdown";
 import { SaveIdeaDialog } from "./save-idea-dialog";
 import { AnswerFeedback } from "./answer-feedback";
 import { notifyConversationsChanged, useChatUI } from "./chat-context";
+import { detectLanguage, LANGUAGE_LABELS, UI_LANGS, type UiLang } from "@/lib/ai/language";
 
 export interface UIMessage {
   id: string;
@@ -23,6 +24,8 @@ export interface UIMessage {
   /** Saved AI answer that can get 👍/👎 */
   rateable?: boolean;
   rating?: 1 | 5 | null;
+  /** Saved translations of this answer (Translate buttons) */
+  translations?: Partial<Record<UiLang, string>>;
 }
 
 interface Props {
@@ -434,6 +437,10 @@ export function ChatView(props: Props) {
 
 function MessageRow({ message, userName, typing }: { message: UIMessage; userName: string | null; typing: boolean }) {
   const [copied, setCopied] = useState(false);
+  // Translate: which language is shown (null = the original) and translations fetched so far
+  const [shown, setShown] = useState<UiLang | null>(null);
+  const [translations, setTranslations] = useState<Partial<Record<UiLang, string>>>(message.translations ?? {});
+  const [translating, setTranslating] = useState<UiLang | null>(null);
 
   if (message.role === "user") {
     return (
@@ -450,14 +457,56 @@ function MessageRow({ message, userName, typing }: { message: UIMessage; userNam
     );
   }
 
+  const done = !!message.content && !typing;
+  const canTranslate = done && !!message.rateable;
+  // Offer the languages the answer isn't already in
+  const original = canTranslate ? detectLanguage(message.content) : null;
+  const targets = UI_LANGS.filter((l) => !(original?.confident && original.lang === l));
+  const text = shown && translations[shown] ? translations[shown]! : message.content;
+
+  async function translate(lang: UiLang) {
+    if (translations[lang]) { setShown(lang); return; }
+    setTranslating(lang);
+    try {
+      const res = await fetch("/api/chat/translate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ messageId: message.id, target: lang }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.text) throw new Error(json.error ?? "Couldn't translate this answer");
+      setTranslations((t) => ({ ...t, [lang]: json.text as string }));
+      setShown(lang);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Couldn't translate this answer");
+    } finally {
+      setTranslating(null);
+    }
+  }
+
+  // Shown on hover with a mouse; always shown on touch screens (they have no hover)
+  const actionBtn = cn("inline-flex items-center gap-1 rounded px-2 py-1 text-xs text-muted-foreground hover:bg-accent",
+    "min-h-9 [@media(hover:hover)]:min-h-0", // easy to tap on phones
+    "[@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity");
+
   return (
     <div className="group flex gap-3">
       <div className="h-8 w-8 shrink-0 rounded-full bg-brand-600 flex items-center justify-center">
         <Brain className="h-4 w-4 text-white" />
       </div>
       <div className="min-w-0 flex-1 pt-1">
+        {shown && translations[shown] && (
+          <div className="mb-2 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+            <Languages className="h-3.5 w-3.5" />
+            <span>Translated to {LANGUAGE_LABELS[shown]}</span>
+            <button type="button" onClick={() => setShown(null)}
+              className="min-h-9 font-medium text-brand-600 underline-offset-4 hover:underline [@media(hover:hover)]:min-h-0">
+              Show original
+            </button>
+          </div>
+        )}
         {message.content ? (
-          <Markdown content={message.content} />
+          <Markdown content={text} />
         ) : typing ? (
           <div className="flex gap-1 py-2" aria-label="BizMind is typing">
             {[0, 150, 300].map((d) => (
@@ -465,23 +514,35 @@ function MessageRow({ message, userName, typing }: { message: UIMessage; userNam
             ))}
           </div>
         ) : null}
-        {message.content && !typing && message.id !== "greeting" && (
+        {done && message.id !== "greeting" && (
           <div className="mt-2 flex flex-wrap items-center gap-1">
           <button
             onClick={async () => {
-              await navigator.clipboard.writeText(message.content);
+              await navigator.clipboard.writeText(text);
               setCopied(true);
               setTimeout(() => setCopied(false), 1500);
             }}
-            className={cn("inline-flex items-center gap-1 rounded px-2 py-1 text-xs text-muted-foreground hover:bg-accent",
-              "min-h-9 [@media(hover:hover)]:min-h-0", // easy to tap on phones
-              // Shown on hover with a mouse; always shown on touch screens (they have no hover)
-              "[@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity")}
+            className={actionBtn}
           >
             {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
             {copied ? "Copied" : "Copy"}
           </button>
           {message.rateable && <AnswerFeedback messageId={message.id} initialRating={message.rating ?? null} />}
+          {canTranslate && (
+            <span className="inline-flex flex-wrap items-center gap-0.5" role="group" aria-label="Translate this answer">
+              <Languages className={cn("ml-1 h-3.5 w-3.5 text-muted-foreground", "[@media(hover:hover)]:opacity-0 group-hover:opacity-100 transition-opacity")} aria-hidden />
+              {shown && (
+                <button type="button" onClick={() => setShown(null)} className={actionBtn}>Original</button>
+              )}
+              {targets.filter((l) => l !== shown).map((l) => (
+                <button key={l} type="button" disabled={!!translating} onClick={() => translate(l)}
+                  className={actionBtn} title={`Translate to ${LANGUAGE_LABELS[l]}`}>
+                  {translating === l && <Loader2 className="h-3 w-3 animate-spin" />}
+                  {LANGUAGE_LABELS[l]}
+                </button>
+              ))}
+            </span>
+          )}
           </div>
         )}
       </div>

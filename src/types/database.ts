@@ -1158,7 +1158,8 @@ export interface Database {
           metadata?: Json;
           created_at?: string;
         };
-        Update: Record<string, never>;
+        /** Only metadata changes (e.g. saved translations); messages themselves are never edited */
+        Update: { metadata?: Json };
         Relationships: [];
       };
       ai_model_versions: {

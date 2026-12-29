@@ -35,7 +35,10 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
   ]);
 
   // Ratings the user already gave, so 👍/👎 show their state
-  type MsgRow = { id: string; role: "user" | "assistant"; content: string; metadata: { kind?: string } | null };
+  type MsgRow = {
+    id: string; role: "user" | "assistant"; content: string;
+    metadata: { kind?: string; translations?: Record<string, { text?: string }> } | null;
+  };
   const rows = (msgs ?? []) as MsgRow[];
   const answerIds = rows.filter((m) => m.role === "assistant" && m.metadata?.kind !== "greeting").map((m) => m.id);
   const { data: ratings } = answerIds.length
@@ -48,6 +51,9 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
     content: m.content,
     rateable: m.role === "assistant" && m.metadata?.kind !== "greeting",
     rating: (ratingById.get(m.id) as 1 | 5 | undefined) ?? null,
+    translations: Object.fromEntries(
+      Object.entries(m.metadata?.translations ?? {}).filter(([, t]) => typeof t?.text === "string").map(([l, t]) => [l, t.text as string])
+    ),
   }));
 
   const business = bizResult.data as { name: string } | null;

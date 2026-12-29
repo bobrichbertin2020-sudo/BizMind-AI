@@ -17,7 +17,7 @@ export default async function NewChatPage({ searchParams }: {
   const sp = await searchParams;
 
   const [{ data: profile }, bizResult, ideaResult] = await Promise.all([
-    supabase.from("profiles").select("full_name").eq("id", user.id).single(),
+    supabase.from("profiles").select("full_name, language").eq("id", user.id).single(),
     sp.business && UUID.test(sp.business)
       ? supabase.from("businesses").select("id, name").eq("id", sp.business).maybeSingle()
       : Promise.resolve({ data: null }),
@@ -31,7 +31,7 @@ export default async function NewChatPage({ searchParams }: {
   const greeting = buildGreeting(profile?.full_name ?? null, {
     businessName: business?.name,
     ideaTitle: business ? undefined : idea?.title,
-  });
+  }, profile?.language);
 
   return (
     <ChatView

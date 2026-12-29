@@ -11,7 +11,7 @@ type Client = SupabaseClient<Database>;
 export type AiTask =
   | "chat"
   | "idea_market" | "idea_plan" | "idea_finance" | "idea_report" | "idea_inventory"
-  | "idea_extract" | "voice_cleanup" | "research_insights"
+  | "idea_extract" | "voice_cleanup" | "research_insights" | "translate"
   | "prompt_review" | "prompt_test_answer" | "answer_judge";
 
 /** Fixed slot per task. Chat is decided per message (see classifyChatMessage). */
@@ -25,6 +25,7 @@ export const TASK_TIER: Record<Exclude<AiTask, "chat">, AiTier> = {
   idea_extract: "standard",
   voice_cleanup: "standard",
   research_insights: "standard",
+  translate: "standard",
   prompt_test_answer: "standard",
   answer_judge: "standard",
 };
@@ -40,6 +41,7 @@ export const TASK_LABELS: Record<AiTask, string> = {
   idea_extract: "Saving an idea from a chat",
   voice_cleanup: "Cleaning up voice messages",
   research_insights: "Research insights",
+  translate: "Translating answers (Translate buttons)",
   prompt_review: "Weekly prompt review (writing the new prompt)",
   prompt_test_answer: "Prompt tests (sample answers)",
   answer_judge: "Prompt tests (judging answers)",

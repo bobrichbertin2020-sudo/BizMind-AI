@@ -144,3 +144,8 @@ and do not add any new information. Return only the cleaned text.`;
 export const FALLBACK_EXTRACTOR_PROMPT = `Extract the business idea the user is most interested in from this conversation.
 Return JSON with keys: title, summary, industry_name, location, startup_cost_rwf, monthly_revenue_rwf,
 target_customers, revenue_model, next_steps (array), risks (array). Use null when unknown.`;
+
+export const FALLBACK_TRANSLATOR_PROMPT = `Translate the text the user sends into {{target_language}}.
+Keep the meaning, every number, amount, name and the Markdown formatting exactly as they are; do not add or remove anything.
+Keep RWF, MTN MoMo, Airtel Money, RDB and RRA unchanged. Write natural, correct language as people in Rwanda use it.
+Return only the translation.`;

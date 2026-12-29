@@ -9,6 +9,7 @@ import { buildUserContext } from "@/lib/ai/context";
 import { buildKnowledgeContext } from "@/lib/ai/knowledge";
 import type { Json } from "@/types/database";
 import { atLimit, dailyMessageLimitText, getPlanUsage } from "@/lib/billing/limits";
+import { languageHint } from "@/lib/ai/language";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -32,7 +33,7 @@ export async function POST(request: Request) {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Please sign in again" }, { status: 401 });
 
-  const { data: profile } = await supabase.from("profiles").select("full_name, is_suspended").eq("id", user.id).single();
+  const { data: profile } = await supabase.from("profiles").select("full_name, is_suspended, language").eq("id", user.id).single();
   if (!profile || profile.is_suspended) return NextResponse.json({ error: "Account unavailable" }, { status: 403 });
 
   const parsed = bodySchema.safeParse(await request.json().catch(() => null));
@@ -96,10 +97,16 @@ export async function POST(request: Request) {
 
   // Approved research passages relevant to this question (empty when none)
   const knowledge = await buildKnowledgeContext(supabase, config, message);
-  const system = fillTemplate(config.promptContent ?? FALLBACK_ADVISOR_PROMPT, {
+  // Which language to answer in: detected from this message, else the conversation / Settings
+  const template = config.promptContent ?? FALLBACK_ADVISOR_PROMPT;
+  const hint = languageHint(message, profile.language);
+  let system = fillTemplate(template, {
     user_name: profile.full_name || "an entrepreneur",
+    language_hint: hint,
     context: knowledge ? `${context}\n\n${knowledge}` : context,
   });
+  // Older prompt versions have no {{language_hint}} slot: add the reminder at the end
+  if (!/\{\{\s*language_hint\s*\}\}/.test(template)) system += `\n\nLanguage for this reply:\n${hint}`;
   const messages: ChatMessage[] = [
     { role: "system", content: system },
     ...((history ?? []).reverse()
