@@ -138,3 +138,25 @@ export async function markPaymentPaid(fd: FormData): Promise<ActionResult> {
     return { ok: false, error: errorText(e) };
   }
 }
+
+/**
+ * Payments on/off (platform admin). Off = free mode: no prices, plans or payments anywhere
+ * for users and every limit lifted (migration 029). On = the full subscription system.
+ */
+export async function setBillingEnabled(fd: FormData): Promise<ActionResult> {
+  const { ctx, error } = await requireStaffAction("billing.manage");
+  if (error) return error;
+  const on = str(fd, "enabled") === "true";
+  // Through the admin's own session, so the platform_settings RLS policy applies too
+  const { error: dbError } = await ctx.supabase.from("platform_settings")
+    .upsert({ key: "billing_enabled", value: on as Json, updated_by: ctx.user.id }, { onConflict: "key" });
+  if (dbError) return { ok: false, error: dbError.message };
+  await logAdminAction(ctx, on ? "billing.enable" : "billing.disable", "platform_settings", null, { billing_enabled: on });
+  revalidatePath("/", "layout");
+  return {
+    ok: true,
+    message: on
+      ? "Payments are ON: users now see plans, limits and the Subscribe buttons."
+      : "Payments are OFF: BizMind AI is free for everyone.",
+  };
+}

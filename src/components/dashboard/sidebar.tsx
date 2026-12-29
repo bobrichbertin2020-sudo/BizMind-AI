@@ -16,6 +16,7 @@ import { Separator } from "@/components/ui/separator";
 
 interface Props {
   profile: Profile;
+  billingOn: boolean;
   isOpen: boolean;
   onClose: () => void;
 }
@@ -70,8 +71,12 @@ const ADMIN_ITEMS = [
   { href: "/admin", label: "Admin Portal", icon: Shield },
 ];
 
-export function DashboardSidebar({ profile, isOpen, onClose }: Props) {
+export function DashboardSidebar({ profile, billingOn, isOpen, onClose }: Props) {
   const pathname = usePathname();
+  // Free mode: no Subscription link
+  const navItems = billingOn
+    ? NAV_ITEMS
+    : NAV_ITEMS.map((s) => ({ ...s, items: s.items.filter((i) => i.href !== "/dashboard/subscription") }));
   const isAdmin = isStaffRole(profile.role);
 
   return (
@@ -101,7 +106,7 @@ export function DashboardSidebar({ profile, isOpen, onClose }: Props) {
 
       {/* Nav */}
       <nav className="flex-1 overflow-y-auto py-4 px-3 space-y-6 scrollbar-hide">
-        {NAV_ITEMS.map((section) => (
+        {navItems.map((section) => (
           <div key={section.section}>
             <p className="text-xs font-semibold text-sidebar-foreground/50 uppercase tracking-wider px-3 mb-1">
               {section.section}

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { isCronAuthorized } from "@/lib/cron/auth";
 import { createServiceClient } from "@/lib/supabase/service";
 import { refreshPayment } from "@/lib/payments/service";
+import { isBillingEnabled } from "@/lib/billing/switch";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -11,10 +12,12 @@ export const dynamic = "force-dynamic";
  * Daily safety net:
  *  - re-checks payments still waiting (or timed out in the last day) with the network
  *  - marks paid plans as INACTIVE once their 3-day grace period is over
+ * Does nothing in free mode (payments off), so nothing changes until they're back on.
  */
 export async function GET(request: Request) {
   if (!isCronAuthorized(request)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const svc = createServiceClient();
+  if (!(await isBillingEnabled(svc))) return NextResponse.json({ skipped: "payments are off" });
   try {
     const since = new Date(Date.now() - 24 * 3600_000).toISOString();
     const { data: open } = await svc.from("payments").select("id")

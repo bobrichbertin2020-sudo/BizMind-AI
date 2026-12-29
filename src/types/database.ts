@@ -847,6 +847,12 @@ export interface Database {
         };
         Relationships: [];
       };
+      platform_settings: {
+        Row: { key: string; value: Json; updated_by: string | null; updated_at: string };
+        Insert: { key: string; value: Json; updated_by?: string | null };
+        Update: { value?: Json; updated_by?: string | null; updated_at?: string };
+        Relationships: [];
+      };
       payment_providers: {
         Row: {
           provider: string;
@@ -1757,6 +1763,10 @@ export interface Database {
       available_payment_providers: {
         Args: Record<string, never>;
         Returns: { provider: string; display_name: string; environment: string }[];
+      };
+      billing_enabled: {
+        Args: Record<string, never>;
+        Returns: boolean;
       };
       my_plan_usage: {
         Args: Record<string, never>;

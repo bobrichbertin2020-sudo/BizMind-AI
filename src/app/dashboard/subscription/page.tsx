@@ -9,6 +9,7 @@ import { getPlanUsage } from "@/lib/billing/limits";
 import { PlanUsageCard } from "@/components/billing/plan-usage";
 import { SubscribeButton, type CheckoutProvider } from "@/components/billing/checkout-dialog";
 import { maskPhone } from "@/lib/payments/phone";
+import { isBillingEnabled } from "@/lib/billing/switch";
 
 export const metadata = { title: "Subscription" };
 
@@ -25,6 +26,8 @@ export default async function SubscriptionPage() {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/auth/login");
+  // Free mode (Admin → Billing): there are no plans to show
+  if (!(await isBillingEnabled(supabase))) redirect("/dashboard");
 
   const [plansResult, planUsage, providersResult, profileResult, paymentsResult, invoicesResult] = await Promise.all([
     supabase.from("subscription_plans").select("*").eq("is_active", true).order("sort_order"),

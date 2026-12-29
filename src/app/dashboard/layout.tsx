@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { DashboardShell } from "@/components/dashboard/shell";
+import { isBillingEnabled } from "@/lib/billing/switch";
 import type { Profile } from "@/types/database";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -25,5 +26,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
     redirect("/onboarding");
   }
 
-  return <DashboardShell user={user} profile={profile}>{children}</DashboardShell>;
+  const billingOn = await isBillingEnabled(supabase);
+
+  return <DashboardShell user={user} profile={profile} billingOn={billingOn}>{children}</DashboardShell>;
 }

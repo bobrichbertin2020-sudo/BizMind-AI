@@ -2,6 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { DashboardOverview } from "@/components/dashboard/overview";
 import { getPlanUsage } from "@/lib/billing/limits";
+import { isBillingEnabled } from "@/lib/billing/switch";
 
 export const metadata = { title: "Dashboard" };
 
@@ -10,7 +11,7 @@ export default async function DashboardPage() {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/auth/login");
 
-  const [profileResult, businessesResult, subscriptionResult, plansResult, conversationsResult, planUsage] = await Promise.all([
+  const [profileResult, businessesResult, subscriptionResult, plansResult, conversationsResult, planUsage, billingOn] = await Promise.all([
     supabase.from("profiles").select("*").eq("id", user.id).single(),
     supabase.from("businesses").select("*").eq("owner_id", user.id).eq("status", "ACTIVE"),
     supabase
@@ -30,6 +31,7 @@ export default async function DashboardPage() {
       .select("id", { count: "exact", head: true })
       .eq("user_id", user.id),
     getPlanUsage(supabase),
+    isBillingEnabled(supabase),
   ]);
 
   return (
@@ -39,7 +41,8 @@ export default async function DashboardPage() {
       subscription={subscriptionResult.data}
       planCount={plansResult.count || 0}
       conversationCount={conversationsResult.count || 0}
-      planUsage={planUsage}
+      planUsage={billingOn ? planUsage : null}
+      billingOn={billingOn}
     />
   );
 }

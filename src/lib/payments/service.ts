@@ -9,6 +9,7 @@ import type { Json, Payment } from "@/types/database";
 import { decryptSecrets } from "./crypto";
 import { GatewayError, gatewayFor, type ProviderId, type ProviderSettings } from "./gateways";
 import { validatePhoneFor, type Network } from "./phone";
+import { isBillingEnabled } from "@/lib/billing/switch";
 
 export const PROVIDER_IDS: ProviderId[] = ["MTN_MOMO", "AIRTEL_MONEY", "TEST"];
 export const PROMPT_MINUTES = 10;       // after this, a waiting payment counts as expired
@@ -72,6 +73,8 @@ export type StartResult =
 export async function startPayment(svc: ServiceClient, input: {
   userId: string; isStaff: boolean; planId: string; provider: ProviderId; phone: string;
 }): Promise<StartResult> {
+  // Free mode (Admin → Billing): nobody can pay, nothing to pay for
+  if (!(await isBillingEnabled(svc))) return { ok: false, error: "BizMind AI is free to use right now: there's nothing to pay." };
   const { data: plan } = await svc.from("subscription_plans").select("id, name, slug, price_rwf, is_active").eq("id", input.planId).maybeSingle();
   if (!plan || !plan.is_active) return { ok: false, error: "That plan isn't available" };
   const price = Number(plan.price_rwf);

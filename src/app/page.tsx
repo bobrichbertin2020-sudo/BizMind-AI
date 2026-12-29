@@ -9,6 +9,19 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { Logo, LogoMark } from "@/components/brand/logo";
+import { createServiceClient } from "@/lib/supabase/service";
+import { isBillingEnabled } from "@/lib/billing/switch";
+
+// The payments switch (Admin → Billing) decides whether prices are shown; re-checked every minute
+export const revalidate = 60;
+
+const FREE_INCLUDES = [
+  "AI business advisor in Kinyarwanda, English and French",
+  "Business ideas with a full workspace for each one",
+  "Business profiles, sales and inventory",
+  "Market research for Rwanda",
+  "Business plans and financial calculator",
+];
 
 const FEATURES = [
   {
@@ -99,7 +112,8 @@ const PLANS = [
 ];
 
 
-export default function LandingPage() {
+export default async function LandingPage() {
+  const billingOn = await isBillingEnabled(createServiceClient());
   return (
     <div className="min-h-screen bg-background">
       {/* Nav */}
@@ -110,7 +124,7 @@ export default function LandingPage() {
           </Link>
           <div className="hidden md:flex items-center gap-6 text-sm">
             <Link href="#features" className="text-muted-foreground hover:text-foreground transition-colors">Features</Link>
-            <Link href="#pricing" className="text-muted-foreground hover:text-foreground transition-colors">Pricing</Link>
+            {billingOn && <Link href="#pricing" className="text-muted-foreground hover:text-foreground transition-colors">Pricing</Link>}
           </div>
           <div className="flex items-center gap-1 sm:gap-2">
             <Link href="/auth/login">
@@ -155,7 +169,7 @@ export default function LandingPage() {
               </Button>
             </Link>
           </div>
-          <p className="mt-4 text-xs text-muted-foreground">Pay with MTN MoMo or Airtel Money</p>
+          <p className="mt-4 text-xs text-muted-foreground">{billingOn ? "Pay with MTN MoMo or Airtel Money" : "Free to use: no payment needed"}</p>
         </div>
       </section>
 
@@ -210,55 +224,80 @@ export default function LandingPage() {
 
       <Separator />
 
-      {/* Pricing */}
-      <section id="pricing" className="container mx-auto px-4 py-20">
-        <div className="text-center mb-12">
-          <h2 className="text-3xl font-bold tracking-tight">Simple, transparent pricing</h2>
-          <p className="text-muted-foreground mt-3">Pay with MTN Mobile Money or Airtel Money. Cancel anytime.</p>
-        </div>
-        <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6 max-w-6xl mx-auto">
-          {PLANS.map((plan) => (
-            <div
-              key={plan.name}
-              className={`relative rounded-xl border p-6 space-y-4 ${
-                plan.highlight
-                  ? "border-brand-500 bg-brand-50 dark:bg-brand-950/30 shadow-lg shadow-brand-100 dark:shadow-brand-900/20"
-                  : "bg-card"
-              }`}
-            >
-              {plan.highlight && (
-                <Badge className="absolute -top-3 left-1/2 -translate-x-1/2 bg-brand-600 text-white">
-                  Most Popular
-                </Badge>
-              )}
-              <div>
-                <h3 className="font-bold text-lg">{plan.name}</h3>
-                <p className="text-muted-foreground text-sm">{plan.description}</p>
+      {billingOn ? (
+        // Pricing (payments on)
+        <section id="pricing" className="container mx-auto px-4 py-20">
+          <div className="text-center mb-12">
+            <h2 className="text-3xl font-bold tracking-tight">Simple, transparent pricing</h2>
+            <p className="text-muted-foreground mt-3">Pay with MTN Mobile Money or Airtel Money. Cancel anytime.</p>
+          </div>
+          <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6 max-w-6xl mx-auto">
+            {PLANS.map((plan) => (
+              <div
+                key={plan.name}
+                className={`relative rounded-xl border p-6 space-y-4 ${
+                  plan.highlight
+                    ? "border-brand-500 bg-brand-50 dark:bg-brand-950/30 shadow-lg shadow-brand-100 dark:shadow-brand-900/20"
+                    : "bg-card"
+                }`}
+              >
+                {plan.highlight && (
+                  <Badge className="absolute -top-3 left-1/2 -translate-x-1/2 bg-brand-600 text-white">
+                    Most Popular
+                  </Badge>
+                )}
+                <div>
+                  <h3 className="font-bold text-lg">{plan.name}</h3>
+                  <p className="text-muted-foreground text-sm">{plan.description}</p>
+                </div>
+                <div>
+                  <span className="text-3xl font-extrabold">{plan.price}</span>
+                  <span className="text-muted-foreground text-sm">{plan.period}</span>
+                </div>
+                <ul className="space-y-2">
+                  {plan.features.map((f) => (
+                    <li key={f} className="flex items-start gap-2 text-sm">
+                      <Check className="h-4 w-4 text-brand-600 mt-0.5 shrink-0" />
+                      {f}
+                    </li>
+                  ))}
+                </ul>
+                <Link href={plan.href}>
+                  <Button
+                    className="w-full"
+                    variant={plan.highlight ? "default" : "outline"}
+                  >
+                    {plan.cta}
+                  </Button>
+                </Link>
               </div>
-              <div>
-                <span className="text-3xl font-extrabold">{plan.price}</span>
-                <span className="text-muted-foreground text-sm">{plan.period}</span>
-              </div>
-              <ul className="space-y-2">
-                {plan.features.map((f) => (
-                  <li key={f} className="flex items-start gap-2 text-sm">
-                    <Check className="h-4 w-4 text-brand-600 mt-0.5 shrink-0" />
-                    {f}
-                  </li>
-                ))}
-              </ul>
-              <Link href={plan.href}>
-                <Button
-                  className="w-full"
-                  variant={plan.highlight ? "default" : "outline"}
-                >
-                  {plan.cta}
-                </Button>
-              </Link>
-            </div>
-          ))}
-        </div>
-      </section>
+            ))}
+          </div>
+        </section>
+      ) : (
+        // Free for everyone (payments off)
+        <section id="free" className="container mx-auto px-4 py-20">
+          <div className="mx-auto max-w-2xl rounded-xl border border-brand-500 bg-brand-50 p-6 text-center shadow-lg shadow-brand-100 dark:bg-brand-950/30 dark:shadow-brand-900/20 sm:p-8">
+            <Badge className="bg-brand-600 text-white">Free</Badge>
+            <h2 className="mt-4 text-3xl font-bold tracking-tight">BizMind AI is free to use</h2>
+            <p className="mt-3 text-muted-foreground">Every feature, for everyone. No payment, no card, no limits to worry about.</p>
+            <ul className="mx-auto mt-6 max-w-md space-y-2 text-left">
+              {FREE_INCLUDES.map((f) => (
+                <li key={f} className="flex items-start gap-2 text-sm">
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-brand-600" />
+                  {f}
+                </li>
+              ))}
+            </ul>
+            <Link href="/auth/register" className="mt-6 inline-block">
+              <Button size="lg">
+                Create free account
+                <ArrowRight className="h-5 w-5" />
+              </Button>
+            </Link>
+          </div>
+        </section>
+      )}
 
       <Separator />
 
@@ -268,7 +307,9 @@ export default function LandingPage() {
           {[
             { icon: Shield, title: "Bank-grade Security", desc: "Row-level security, encrypted data, and strict access controls." },
             { icon: Globe, title: "Built for Rwanda", desc: "Local regulations, RDB compliance, and RWF pricing built in." },
-            { icon: Zap, title: "Mobile Money Payments", desc: "Pay with MTN MoMo or Airtel Money — no bank card required." },
+            billingOn
+              ? { icon: Zap, title: "Mobile Money Payments", desc: "Pay with MTN MoMo or Airtel Money — no bank card required." }
+              : { icon: Zap, title: "Free to Use", desc: "Every feature is free while we grow. No payment, no card." },
           ].map((item) => (
             <div key={item.title} className="space-y-3">
               <div className="w-12 h-12 bg-brand-50 rounded-xl flex items-center justify-center mx-auto">
@@ -297,7 +338,7 @@ export default function LandingPage() {
               <ArrowRight className="h-5 w-5" />
             </Button>
           </Link>
-          <p className="text-xs text-brand-200">No credit card required · MTN MoMo & Airtel Money accepted</p>
+          <p className="text-xs text-brand-200">{billingOn ? "No credit card required · MTN MoMo & Airtel Money accepted" : "Free to use · No payment needed"}</p>
         </div>
       </section>
 

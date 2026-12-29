@@ -20,6 +20,8 @@ interface Props {
   planCount: number;
   conversationCount: number;
   planUsage: PlanUsage | null;
+  /** Free mode (payments off): no plan badge, upgrade notice, renewal banner or usage meters */
+  billingOn: boolean;
 }
 
 const QUICK_ACTIONS = [
@@ -64,6 +66,7 @@ export function DashboardOverview({
   planCount,
   conversationCount,
   planUsage,
+  billingOn,
 }: Props) {
   const firstName = profile?.full_name?.split(" ")[0] || "there";
   const isFreePlan = !subscription || subscription.subscription_plans?.price_rwf === 0;
@@ -80,15 +83,15 @@ export function DashboardOverview({
             Here&apos;s what is happening with your businesses today.
           </p>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
+        {billingOn && <div className="flex items-center gap-2 shrink-0">
           <Badge variant={isFreePlan ? "secondary" : "default"} className="text-xs">
             {subscription?.subscription_plans?.name || "Free"} Plan
           </Badge>
-        </div>
+        </div>}
       </div>
 
       {/* Upgrade notice for free users */}
-      {isFreePlan && (
+      {billingOn && isFreePlan && (
         <Card className="border-brand-200 bg-brand-50/60 dark:border-brand-900 dark:bg-brand-950/20">
           <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-start gap-3">

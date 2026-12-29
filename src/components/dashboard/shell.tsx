@@ -12,10 +12,12 @@ import { cn } from "@/lib/utils";
 interface Props {
   user: User;
   profile: Profile;
+  /** Payments switched on in Admin → Billing (off = free mode, no plan pages) */
+  billingOn: boolean;
   children: React.ReactNode;
 }
 
-export function DashboardShell({ user, profile, children }: Props) {
+export function DashboardShell({ user, profile, billingOn, children }: Props) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const isChat = usePathname().startsWith("/dashboard/chat");
 
@@ -24,6 +26,7 @@ export function DashboardShell({ user, profile, children }: Props) {
       {/* Sidebar */}
       <DashboardSidebar
         profile={profile}
+        billingOn={billingOn}
         isOpen={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
       />

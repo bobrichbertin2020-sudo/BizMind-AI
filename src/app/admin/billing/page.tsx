@@ -1,7 +1,8 @@
 import { requireStaffPage } from "@/lib/admin/auth";
 import { can } from "@/lib/admin/permissions";
 import { savePlan, setPaymentStatus, updateSubscription } from "../actions";
-import { markPaymentPaid, recheckPayment } from "../payment-actions";
+import { markPaymentPaid, recheckPayment, setBillingEnabled } from "../payment-actions";
+import { isBillingEnabled } from "@/lib/billing/switch";
 import { PaymentProviders, type ProviderCardRow } from "@/components/admin/payment-providers";
 import { secretsKeyConfigured } from "@/lib/payments/crypto";
 import { PROVIDER_FIELDS, type ConfigurableProvider } from "@/lib/payments/fields";
@@ -53,6 +54,7 @@ export default async function AdminBillingPage({ searchParams }: {
   const { supabase, profile } = await requireStaffPage("billing.view");
   const sp = await searchParams;
   const canManage = can(profile.role, "billing.manage");
+  const billingOn = await isBillingEnabled(supabase);
   const tabs = [
     { id: "subscriptions", label: "Subscriptions" },
     { id: "payments", label: "Payments" },
@@ -133,6 +135,33 @@ export default async function AdminBillingPage({ searchParams }: {
           ? "Subscriptions, mobile-money payments, plan pricing (RWF) and payment-provider webhooks."
           : "Look up subscriptions and payments to help users (read-only)."}
       />
+
+      <Card className={billingOn ? "border-brand-300 dark:border-brand-800" : "border-amber-300 bg-amber-50/60 dark:border-amber-800 dark:bg-amber-950/20"}>
+        <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-1">
+            <p className="font-medium">{billingOn ? "Payments are ON" : "Payments are OFF: the system is free for everyone"}</p>
+            <p className="text-sm text-muted-foreground">
+              {billingOn
+                ? "Users see plans and prices, plan limits apply, and they can pay with mobile money."
+                : "Users see no prices, plans or Subscribe buttons, and every limit is lifted. Settings and history below are kept for when payments come back."}
+            </p>
+          </div>
+          {canManage && (
+            <ActionForm
+              action={setBillingEnabled}
+              className="sm:shrink-0"
+              confirm={billingOn
+                ? "Turn payments OFF? BizMind becomes free for everyone and all plan limits are lifted."
+                : "Turn payments ON? Users will see plans and limits again. Before this, make sure a network is in Live mode: Sandbox payments are simulated and take no real money (see docs/BizMind-Payments-and-Subscriptions.docx)."}
+            >
+              <input type="hidden" name="enabled" value={billingOn ? "false" : "true"} />
+              <SubmitButton size="sm" variant={billingOn ? "outline" : "default"} className="w-full sm:w-auto">
+                {billingOn ? "Turn payments off" : "Turn payments on"}
+              </SubmitButton>
+            </ActionForm>
+          )}
+        </CardContent>
+      </Card>
 
       <LinkTabs base="/admin/billing" current={tab} tabs={tabs} />
 
