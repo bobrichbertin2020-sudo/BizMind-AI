@@ -11,7 +11,6 @@ import { isVoiceSupported, useVoiceRecorder } from "./use-voice-recorder";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { cn, getInitials } from "@/lib/utils";
-import { STARTER_PROMPTS } from "@/lib/ai/greeting";
 import { Markdown } from "./markdown";
 import { SaveIdeaDialog } from "./save-idea-dialog";
 import { AnswerFeedback } from "./answer-feedback";
@@ -302,21 +301,6 @@ export function ChatView(props: Props) {
               typing={streaming && i === messages.length - 1 && m.role === "assistant"}
             />
           ))}
-
-          {!hasUserMessage && (
-            <div className="grid sm:grid-cols-2 gap-2 pt-2 pl-11">
-              {STARTER_PROMPTS.map((s) => (
-                <button
-                  key={s.label}
-                  onClick={() => send(s.prompt)}
-                  className="rounded-xl border px-4 py-3 text-left text-sm hover:bg-accent transition-colors"
-                >
-                  <p className="font-medium">{s.label}</p>
-                  <p className="text-xs text-muted-foreground mt-0.5 line-clamp-1">{s.prompt}</p>
-                </button>
-              ))}
-            </div>
-          )}
         </div>
       </div>
 

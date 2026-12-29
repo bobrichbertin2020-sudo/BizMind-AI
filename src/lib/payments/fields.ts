@@ -32,7 +32,7 @@ export const PROVIDER_FIELDS: Record<ConfigurableProvider, { config: Field[]; se
 
 export const PROVIDER_DEFAULTS: Record<ConfigurableProvider, Record<"sandbox" | "live", Record<string, string>>> = {
   MTN_MOMO: {
-    sandbox: { base_url: "https://sandbox.momodeveloper.mtn.com", target_env: "sandbox", currency: "EUR" },
+    sandbox: { base_url: "https://ericssondeveloperapi.azure-api.net", target_env: "sandbox", currency: "EUR" },
     live: { base_url: "https://proxy.momoapi.mtn.com", target_env: "mtnrwanda", currency: "RWF" },
   },
   AIRTEL_MONEY: {

@@ -6,7 +6,8 @@
 //   POST {base}/collection/v1_0/requesttopay            X-Reference-Id = our payment id → 202
 //   GET  {base}/collection/v1_0/requesttopay/{ref}      → { status: PENDING|SUCCESSFUL|FAILED, amount, reason, financialTransactionId }
 //   Live Rwanda: base https://proxy.momoapi.mtn.com, target env "mtnrwanda", currency RWF.
-//   Sandbox: base https://sandbox.momodeveloper.mtn.com, target env "sandbox", currency EUR.
+//   Sandbox: base https://ericssondeveloperapi.azure-api.net (the old sandbox.momodeveloper.mtn.com
+//   host refuses current portal keys), target env "sandbox", currency EUR.
 //
 // Airtel Money Open API (developers.airtel.africa):
 //   POST {base}/auth/oauth2/token                        client_credentials → access_token
@@ -50,6 +51,11 @@ export class GatewayError extends Error {
 
 const TIMEOUT_MS = 20_000;
 
+/** MTN's firewall rejects some symbols (e.g. brackets) in payment messages: keep letters, digits and spaces. */
+export function safeMessage(text: string, max: number): string {
+  return text.normalize("NFKD").replace(/[^A-Za-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim().slice(0, max) || "BizMind AI";
+}
+
 async function call(url: string, init: RequestInit): Promise<{ status: number; text: string; json: unknown }> {
   const res = await fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS), cache: "no-store" });
   const text = await res.text();
@@ -72,7 +78,7 @@ const tokens = new Map<string, { token: string; until: number }>();
 // MTN MoMo
 // ------------------------------------------------------------------
 function mtn(s: ProviderSettings): Gateway {
-  const base = (s.config.base_url || "https://sandbox.momodeveloper.mtn.com").replace(/\/+$/, "");
+  const base = (s.config.base_url || "https://ericssondeveloperapi.azure-api.net").replace(/\/+$/, "");
   const targetEnv = s.config.target_env || (s.environment === "live" ? "mtnrwanda" : "sandbox");
   const subKey = () => s.secrets.subscription_key ?? "";
 
@@ -117,8 +123,8 @@ function mtn(s: ProviderSettings): Gateway {
           currency: req.currency,
           externalId: req.paymentId,
           payer: { partyIdType: "MSISDN", partyId: req.msisdn },
-          payerMessage: req.description.slice(0, 160),
-          payeeNote: req.description.slice(0, 160),
+          payerMessage: safeMessage(req.description, 160),
+          payeeNote: safeMessage(req.description, 160),
         }),
       });
       if (r.status !== 202) {
@@ -196,7 +202,7 @@ function airtel(s: ProviderSettings): Gateway {
         method: "POST",
         headers: { ...(await headers()), "Content-Type": "application/json" },
         body: JSON.stringify({
-          reference: req.description.slice(0, 60),
+          reference: safeMessage(req.description, 60),
           subscriber: { country, currency, msisdn: req.msisdn.replace(/^250/, "") },
           transaction: { amount: Math.round(req.amount), country, currency, id: req.paymentId },
         }),
