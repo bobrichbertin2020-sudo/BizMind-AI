@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { Logo, LogoMark } from "@/components/brand/logo";
+import { SiteFooter } from "@/components/site/site-footer";
 import { createServiceClient } from "@/lib/supabase/service";
 import { isBillingEnabled } from "@/lib/billing/switch";
 
@@ -342,22 +343,7 @@ export default async function LandingPage() {
         </div>
       </section>
 
-      {/* Footer */}
-      <footer className="border-t">
-        <div className="container mx-auto px-4 py-8">
-          <div className="flex flex-col md:flex-row items-center justify-between gap-4">
-            <Logo size={24} textClassName="text-base" />
-            <p className="text-xs text-muted-foreground">
-              © {new Date().getFullYear()} BizMind AI. Made with ❤️ for African entrepreneurs.
-            </p>
-            <div className="flex gap-2 text-xs text-muted-foreground">
-              <Link href="/privacy" className="px-2 py-2.5 hover:text-foreground">Privacy</Link>
-              <Link href="/terms" className="px-2 py-2.5 hover:text-foreground">Terms</Link>
-              <Link href="/contact" className="px-2 py-2.5 hover:text-foreground">Contact</Link>
-            </div>
-          </div>
-        </div>
-      </footer>
+      <SiteFooter />
     </div>
   );
 }

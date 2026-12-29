@@ -45,7 +45,7 @@ export async function proxy(request: NextRequest) {
 
   // Public routes — always accessible
   // /opengraph-image is the link-preview card that WhatsApp, Facebook etc. fetch without signing in
-  const publicRoutes = ["/", "/opengraph-image", "/auth/login", "/auth/register", "/auth/forgot-password", "/auth/reset-password", "/auth/confirm", "/auth/callback"];
+  const publicRoutes = ["/", "/opengraph-image", "/auth/login", "/auth/register", "/auth/forgot-password", "/auth/reset-password", "/auth/confirm", "/auth/callback", "/contact", "/privacy", "/terms"];
   // "/" must match exactly — every path starts with "/", so a prefix check made every route public.
   const isPublicRoute = publicRoutes.some((route) =>
     route === "/" ? pathname === "/" : pathname === route || pathname.startsWith(`${route}/`)

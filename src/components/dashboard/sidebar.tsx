@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import {
   Brain, LayoutDashboard, Lightbulb, TrendingUp, FileText,
   Calculator, Store, Package, MessageSquare, BarChart3,
-  CreditCard, Settings, ChevronRight, X, Shield
+  CreditCard, Settings, ChevronRight, X, Shield, LifeBuoy
 } from "lucide-react";
 import type { Profile } from "@/types/database";
 import { isStaffRole } from "@/lib/admin/permissions";
@@ -63,6 +63,7 @@ const NAV_ITEMS: { section: string; items: NavItem[] }[] = [
     items: [
       { href: "/dashboard/subscription", label: "Subscription", icon: CreditCard },
       { href: "/dashboard/settings", label: "Settings", icon: Settings },
+      { href: "/contact", label: "Help & contact", icon: LifeBuoy },
     ],
   },
 ];

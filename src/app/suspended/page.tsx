@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { SignOutButton } from "@/components/nav/sign-out-button";
+import { SITE } from "@/lib/site";
 
 export const metadata = { title: "Account suspended" };
 
@@ -28,7 +29,13 @@ export default async function SuspendedPage() {
             <p className="text-sm text-muted-foreground">Reason: {data.suspended_reason}</p>
           )}
           <p className="text-sm text-muted-foreground">
-            If you think this is a mistake, please contact BizMind AI support.
+            If you think this is a mistake, please contact BizMind AI support:
+          </p>
+          <p className="text-sm">
+            <a href={`mailto:${SITE.email}`} className="font-medium text-brand-600 hover:underline">{SITE.email}</a>
+            <br />
+            WhatsApp{" "}
+            <a href={SITE.whatsappHref} target="_blank" rel="noopener noreferrer" className="font-medium text-brand-600 hover:underline">{SITE.phone}</a>
           </p>
           <div className="flex justify-center gap-3 pt-2">
             <Link href="/"><Button variant="ghost"><Home className="h-4 w-4" /> Home page</Button></Link>
