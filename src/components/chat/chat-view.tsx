@@ -484,10 +484,9 @@ function MessageRow({ message, userName, typing }: { message: UIMessage; userNam
     }
   }
 
-  // Shown on hover with a mouse; always shown on touch screens (they have no hover)
-  const actionBtn = cn("inline-flex items-center gap-1 rounded px-2 py-1 text-xs text-muted-foreground hover:bg-accent",
-    "min-h-9 [@media(hover:hover)]:min-h-0", // easy to tap on phones
-    "[@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity");
+  // Always visible (not only on hover), so Copy and Translate are easy to find
+  const actionBtn = cn("inline-flex items-center gap-1 rounded px-2 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-foreground",
+    "min-h-9 [@media(hover:hover)]:min-h-0"); // easy to tap on phones
 
   return (
     <div className="group flex gap-3">
@@ -530,7 +529,7 @@ function MessageRow({ message, userName, typing }: { message: UIMessage; userNam
           {message.rateable && <AnswerFeedback messageId={message.id} initialRating={message.rating ?? null} />}
           {canTranslate && (
             <span className="inline-flex flex-wrap items-center gap-0.5" role="group" aria-label="Translate this answer">
-              <Languages className={cn("ml-1 h-3.5 w-3.5 text-muted-foreground", "[@media(hover:hover)]:opacity-0 group-hover:opacity-100 transition-opacity")} aria-hidden />
+              <Languages className="ml-1 h-3.5 w-3.5 text-muted-foreground" aria-hidden />
               {shown && (
                 <button type="button" onClick={() => setShown(null)} className={actionBtn}>Original</button>
               )}
