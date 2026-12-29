@@ -78,7 +78,10 @@ const tokens = new Map<string, { token: string; until: number }>();
 // MTN MoMo
 // ------------------------------------------------------------------
 function mtn(s: ProviderSettings): Gateway {
-  const base = (s.config.base_url || "https://ericssondeveloperapi.azure-api.net").replace(/\/+$/, "");
+  const MTN_SANDBOX = "https://ericssondeveloperapi.azure-api.net";
+  let base = (s.config.base_url || MTN_SANDBOX).trim().replace(/\/+$/, "");
+  // The retired sandbox host answers 401 to every current portal key: always use the new one.
+  if (/sandbox\.momodeveloper\.mtn\.com/i.test(base)) base = MTN_SANDBOX;
   const targetEnv = s.config.target_env || (s.environment === "live" ? "mtnrwanda" : "sandbox");
   const subKey = () => s.secrets.subscription_key ?? "";
 
