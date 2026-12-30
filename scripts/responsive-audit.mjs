@@ -78,14 +78,21 @@ async function seed(userId) {
     industry_name: "Food & beverage", location: "Musanze", startup_cost_rwf: 3000000, monthly_revenue_rwf: 1200000,
     target_customers: "Travellers, students, nearby shops", revenue_model: "Retail sales and supplying shops",
   }).select("id").single();
-  return { chat: conv.id, idea: idea.id };
+  // A business with a plan, for the plan and money pages
+  const { data: biz } = await service.from("businesses").insert({ owner_id: userId, name: "Musanze Fresh Bakery", status: "ACTIVE" }).select("id").single();
+  const { data: plan } = await service.rpc("create_business_plan", {
+    p_business: biz.id, p_title: "Bakery plan for 2027", p_source: "new",
+    p_content: { executive_summary: "Bread and pastries near the Musanze bus park.", marketing: ["WhatsApp status", "Flyers at the bus park"], milestones: [{ when: "Month 1", what: "Open the shop" }] },
+  });
+  return { chat: conv.id, idea: idea.id, business: biz.id, plan };
 }
 
 function routes(ids) {
   const pub = ["/", "/auth/login", "/auth/register", "/auth/forgot-password", "/contact", "/privacy", "/terms"].map((p) => ({ path: p, as: "guest" }));
   const user = ["/dashboard", "/dashboard/chat", `/dashboard/chat/${ids.chat}`, "/dashboard/ideas", `/dashboard/ideas/${ids.idea}`,
     "/dashboard/business", "/dashboard/business/new", "/dashboard/finance", "/dashboard/inventory", "/dashboard/market",
-    "/dashboard/plans", "/dashboard/reports", "/dashboard/settings", "/dashboard/notifications", "/dashboard/subscription", "/dashboard/discover", "/dashboard/advisor", "/contact",
+    "/dashboard/plans", `/dashboard/plans/${ids.plan}`, `/dashboard/plans/${ids.plan}/edit`, `/dashboard/plans/idea/${ids.idea}/edit`,
+    `/dashboard/business/${ids.business}`, `/dashboard/finance?business=${ids.business}`, "/dashboard/reports", "/dashboard/settings", "/dashboard/notifications", "/dashboard/subscription", "/dashboard/discover", "/dashboard/advisor", "/contact",
     "/onboarding"].map((p) => ({ path: p, as: "user" }));
   const admin = ["/admin", "/admin/ai", "/admin/ai?tab=prompts", "/admin/ai?tab=releases", "/admin/ai?tab=proposals", "/admin/users", "/admin/businesses",
     "/admin/billing", "/admin/billing?tab=payments", "/admin/billing?tab=providers", "/admin/research", "/admin/reference", "/admin/notifications", "/admin/audit"].map((p) => ({ path: p, as: "admin" }));
@@ -234,6 +241,9 @@ try {
   process.exitCode = 1;
 } finally {
   await browser?.close();
-  for (const id of created) await service.auth.admin.deleteUser(id); // cascades to their chats and ideas
+  for (const id of created) {
+    await service.from("businesses").delete().eq("owner_id", id);
+    await service.auth.admin.deleteUser(id); // cascades to their chats and ideas
+  }
   if (created.length) console.log(`Removed ${created.length} temporary test accounts.`);
 }

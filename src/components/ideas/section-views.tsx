@@ -55,7 +55,7 @@ function MarketView({ c }: { c: MarketContent }) {
   );
 }
 
-function PlanView({ c }: { c: PlanContent }) {
+export function PlanView({ c }: { c: PlanContent }) {
   return (
     <div className="space-y-4">
       <Block title="Executive summary" icon={Lightbulb}><Para text={c.executive_summary} /></Block>
@@ -69,7 +69,7 @@ function PlanView({ c }: { c: PlanContent }) {
         <Block title="Registration & legal (Rwanda)" icon={ShieldAlert}><List items={c.legal_steps} ordered /></Block>
         <Block title="Milestones">
           {c.milestones.length ? (
-            <ol className="space-y-2">{c.milestones.map((m, i) => <li key={i}><b>{m.when}</b> — {m.what}</li>)}</ol>
+            <ol className="space-y-2">{c.milestones.map((m, i) => <li key={i}>{m.when ? <><b>{m.when}</b> — </> : null}{m.what}</li>)}</ol>
           ) : <p className="text-muted-foreground">—</p>}
         </Block>
       </div>

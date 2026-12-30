@@ -203,8 +203,13 @@ async function SectionTab({ idea, type, loaded, viewVersionId, base, supabase }:
               <RestoreButton ideaId={idea.id} versionId={shown.version!.id} versionNo={shown.version!.version_no} backHref={tabHref} />
             </>
           ) : st !== "generating" && (
-            <RegenerateButton ideaId={idea.id} type={type}
-              label={loaded.version ? "Regenerate" : "Generate"} variant={loaded.version ? "outline" : "default"} />
+            <>
+              {type === "plan" && (
+                <Link href={`/dashboard/plans/idea/${idea.id}/edit`}><Button size="sm" variant="outline">Edit it myself</Button></Link>
+              )}
+              <RegenerateButton ideaId={idea.id} type={type}
+                label={loaded.version ? "Regenerate" : "Generate"} variant={loaded.version ? "outline" : "default"} />
+            </>
           )}
         </div>
 

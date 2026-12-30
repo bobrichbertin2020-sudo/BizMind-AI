@@ -5,6 +5,7 @@ import { financeTotals, parseStoredContent, SECTION_META } from "@/lib/idea-sect
 import { Pdf, rwf } from "@/lib/export/pdf";
 import { fileResponse, safeFileName } from "@/lib/export/xlsx";
 import type { BusinessIdea } from "@/types/database";
+import { writePlanPdf } from "@/lib/plans";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -77,21 +78,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 
   // ---- Business plan ----
   const plan = sections.plan?.version ? parseStoredContent("plan", sections.plan.version.content) : null;
-  if (plan) {
-    pdf.heading(SECTION_META.plan.label);
-    if (plan.executive_summary) { pdf.subheading("Summary"); pdf.paragraph(plan.executive_summary); }
-    if (plan.problem) { pdf.subheading("The problem"); pdf.paragraph(plan.problem); }
-    if (plan.solution) { pdf.subheading("The solution"); pdf.paragraph(plan.solution); }
-    if (plan.value_proposition) { pdf.subheading("Why customers will choose it"); pdf.paragraph(plan.value_proposition); }
-    if (plan.marketing.length) { pdf.subheading("Marketing"); pdf.bullets(plan.marketing); }
-    if (plan.operations.length) { pdf.subheading("Day-to-day operations"); pdf.bullets(plan.operations); }
-    if (plan.team) { pdf.subheading("Team"); pdf.paragraph(plan.team); }
-    if (plan.legal_steps.length) { pdf.subheading("Legal steps"); pdf.bullets(plan.legal_steps); }
-    if (plan.milestones.length) {
-      pdf.subheading("Milestones");
-      pdf.table([{ header: "When", width: 1 }, { header: "What", width: 3 }], plan.milestones.map((m) => [m.when, m.what]));
-    }
-  }
+  if (plan) writePlanPdf(pdf, plan, SECTION_META.plan.label);
 
   // ---- Money ----
   const fin = sections.finance;

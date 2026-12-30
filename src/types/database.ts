@@ -674,7 +674,8 @@ export interface Database {
         Row: {
           id: string;
           business_id: string;
-          created_by: string;
+          created_by: string | null;
+          idea_id: string | null;
           title: string;
           status: string;
           content: Json;
@@ -686,7 +687,8 @@ export interface Database {
         Insert: {
           id?: string;
           business_id: string;
-          created_by: string;
+          created_by?: string | null;
+          idea_id?: string | null;
           title: string;
           status?: string;
           content?: Json;
@@ -703,6 +705,23 @@ export interface Database {
           published_at?: string | null;
           updated_at?: string;
         };
+        Relationships: [];
+      };
+      business_plan_versions: {
+        Row: {
+          id: string;
+          plan_id: string;
+          business_id: string;
+          version_no: number;
+          content: Json;
+          source: "copy" | "user" | "restore" | "new";
+          note: string | null;
+          restored_from: string | null;
+          created_by: string | null;
+          created_at: string;
+        };
+        Insert: never;
+        Update: never;
         Relationships: [];
       };
       financial_forecasts: {
@@ -1817,6 +1836,22 @@ export interface Database {
         Args: { p_user: string };
         Returns: string;
       };
+      save_business_plan_version: {
+        Args: { p_plan: string; p_content: Json; p_source?: "copy" | "user" | "restore" | "new"; p_note?: string | null; p_restored_from?: string | null };
+        Returns: Json;
+      };
+      create_business_plan: {
+        Args: { p_business: string; p_title: string; p_content?: Json; p_source?: "copy" | "user" | "restore" | "new"; p_idea?: string | null };
+        Returns: string;
+      };
+      rename_business_plan: {
+        Args: { p_plan: string; p_title: string };
+        Returns: undefined;
+      };
+      copy_idea_plan_to_business: {
+        Args: { p_idea: string };
+        Returns: string | null;
+      };
       claim_notification_emails: {
         Args: { p_limit?: number };
         Returns: {
@@ -1910,6 +1945,8 @@ export type Supplier = Database["public"]["Tables"]["suppliers"]["Row"];
 export type InventoryItem = Database["public"]["Tables"]["inventory_items"]["Row"];
 export type Transaction = Database["public"]["Tables"]["transactions"]["Row"];
 export type ExpenseCategory = Database["public"]["Tables"]["expense_categories"]["Row"];
+export type BusinessPlan = Database["public"]["Tables"]["business_plans"]["Row"];
+export type BusinessPlanVersion = Database["public"]["Tables"]["business_plan_versions"]["Row"];
 export type FinancialForecast = Database["public"]["Tables"]["financial_forecasts"]["Row"];
 export type Employee = Database["public"]["Tables"]["employees"]["Row"];
 export type SubscriptionPlan = Database["public"]["Tables"]["subscription_plans"]["Row"];

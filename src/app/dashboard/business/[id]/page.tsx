@@ -49,7 +49,7 @@ export default async function BusinessDetailPage({ params, searchParams }: Props
   if (!bizData) notFound();
   const business = bizData as BusinessWithRelations;
 
-  const [transactionsResult, allAmounts, employeesResult, categoriesResult] = await Promise.all([
+  const [transactionsResult, allAmounts, employeesResult, categoriesResult, plansResult] = await Promise.all([
     supabase.from("transactions").select("id, amount, type, transaction_date, description, reference, category_id", { count: "exact" })
       .eq("business_id", id).order("transaction_date", { ascending: false }).order("created_at", { ascending: false }).limit(50),
     // Totals over every transaction, not just the ones shown
@@ -57,7 +57,9 @@ export default async function BusinessDetailPage({ params, searchParams }: Props
     supabase.from("employees").select("id, full_name, position, phone, email, salary, hire_date, is_active")
       .eq("business_id", id).order("is_active", { ascending: false }).order("full_name"),
     supabase.from("expense_categories").select("id, name, applies_to").eq("business_id", id).order("sort_order").order("name"),
+    supabase.from("business_plans").select("id").eq("business_id", id).order("updated_at", { ascending: false }).limit(1),
   ]);
+  const firstPlan = plansResult.data?.[0]?.id;
   const categories = (categoriesResult.data || []) as CategoryOption[];
 
   const transactions = (transactionsResult.data || []) as TransactionRow[];
@@ -78,13 +80,13 @@ export default async function BusinessDetailPage({ params, searchParams }: Props
             <ArrowLeft className="h-4 w-4" />
           </Button>
         </Link>
-        <div className="flex-1">
-          <div className="flex items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-3">
             <div className="w-12 h-12 bg-brand-100 rounded-xl flex items-center justify-center text-2xl">
               {business.industries?.icon || "🏢"}
             </div>
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight">{business.name}</h1>
+            <div className="min-w-0">
+              <h1 className="break-words text-2xl font-bold tracking-tight">{business.name}</h1>
               <p className="text-muted-foreground text-sm">
                 {business.industries?.name || "General"} · {business.cities?.name || "Rwanda"}
               </p>
@@ -96,11 +98,7 @@ export default async function BusinessDetailPage({ params, searchParams }: Props
               {STATUS_LABEL[business.status] ?? business.status}
             </Badge>
           </div>
-          <div className="mt-3">
-            <BusinessActions id={id} name={business.name} status={business.status} isOwner={business.owner_id === user.id} />
-          </div>
-        </div>
-        <div className="flex gap-2">
+          <div className="mt-3 flex flex-wrap gap-2">
           <Link href={`/dashboard/chat?business=${id}`}>
             <Button size="sm">
               <MessageSquare className="h-4 w-4" />
@@ -113,6 +111,8 @@ export default async function BusinessDetailPage({ params, searchParams }: Props
               Edit
             </Button>
           </Link>
+            <BusinessActions id={id} name={business.name} status={business.status} isOwner={business.owner_id === user.id} />
+          </div>
         </div>
       </div>
 
@@ -223,6 +223,7 @@ export default async function BusinessDetailPage({ params, searchParams }: Props
                 {[
                   { href: `/dashboard/finance?business=${id}`, label: "Money & Finance: profit, costs, forecast" },
                   { href: `/dashboard/finance?business=${id}#forecast`, label: "Make a forecast" },
+                  { href: firstPlan ? `/dashboard/plans/${firstPlan}` : "/dashboard/plans", label: firstPlan ? "Business plan" : "Make a business plan" },
                   { href: `/dashboard/chat?business=${id}`, label: "Ask BizMind for advice" },
                 ].map((action) => (
                   <Link key={action.href} href={action.href}>

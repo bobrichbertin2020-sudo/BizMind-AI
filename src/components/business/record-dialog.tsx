@@ -40,7 +40,8 @@ export function RecordDialog({ open, onOpenChange, title, description, submitLab
           <DialogTitle>{title}</DialogTitle>
           {description && <DialogDescription>{description}</DialogDescription>}
         </DialogHeader>
-        <form action={submit} className="space-y-4">
+        {/* onSubmit (not action=): React resets a form after an action, which would wipe what was typed after an error */}
+        <form onSubmit={(e) => { e.preventDefault(); if (!pending) submit(new FormData(e.currentTarget)); }} className="space-y-4">
           {children}
           {error && <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
           <DialogFooter className="gap-2 sm:gap-0">
