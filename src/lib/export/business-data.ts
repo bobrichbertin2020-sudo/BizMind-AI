@@ -8,7 +8,7 @@ export type BusinessExport = {
     website: string | null; address: string | null; founded_date: string | null; created_at: string;
     industries: { name: string } | null; cities: { name: string; district: string | null } | null;
   };
-  transactions: { transaction_date: string; type: string; amount: number; description: string | null; reference: string | null; created_at: string }[];
+  transactions: { transaction_date: string; type: string; amount: number; description: string | null; reference: string | null; created_at: string; category: string | null }[];
   employees: { full_name: string; position: string | null; phone: string | null; email: string | null; salary: number | null; hire_date: string | null; end_date: string | null; is_active: boolean }[];
   totals: { income: number; expenses: number; profit: number; activeEmployees: number; monthlyPayroll: number };
 };
@@ -24,12 +24,13 @@ export async function loadBusinessExport(supabase: ServerClient, id: string): Pr
   if (!business) return null;
 
   const [{ data: tx }, { data: emp }] = await Promise.all([
-    supabase.from("transactions").select("transaction_date, type, amount, description, reference, created_at")
+    supabase.from("transactions").select("transaction_date, type, amount, description, reference, created_at, expense_categories(name)")
       .eq("business_id", id).order("transaction_date", { ascending: false }).order("created_at", { ascending: false }).limit(100000),
     supabase.from("employees").select("full_name, position, phone, email, salary, hire_date, end_date, is_active")
       .eq("business_id", id).order("is_active", { ascending: false }).order("full_name"),
   ]);
-  const transactions = ((tx ?? []) as BusinessExport["transactions"]).map((t) => ({ ...t, amount: Number(t.amount) }));
+  type TxRow = Omit<BusinessExport["transactions"][number], "category"> & { expense_categories: { name: string } | null };
+  const transactions = ((tx ?? []) as unknown as TxRow[]).map(({ expense_categories: c, ...t }) => ({ ...t, amount: Number(t.amount), category: c?.name ?? null }));
   const employees = ((emp ?? []) as BusinessExport["employees"]).map((e) => ({ ...e, salary: e.salary == null ? null : Number(e.salary) }));
   const income = transactions.filter((t) => t.type === "INCOME").reduce((s, t) => s + t.amount, 0);
   const expenses = transactions.filter((t) => t.type === "EXPENSE").reduce((s, t) => s + t.amount, 0);

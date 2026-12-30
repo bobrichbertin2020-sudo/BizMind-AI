@@ -542,7 +542,10 @@ export interface Database {
           description: string | null;
           color: string | null;
           parent_id: string | null;
+          applies_to: "INCOME" | "EXPENSE";
+          sort_order: number;
           created_at: string;
+          updated_at: string;
         };
         Insert: {
           id?: string;
@@ -551,6 +554,8 @@ export interface Database {
           description?: string | null;
           color?: string | null;
           parent_id?: string | null;
+          applies_to?: "INCOME" | "EXPENSE";
+          sort_order?: number;
           created_at?: string;
         };
         Update: {
@@ -558,6 +563,8 @@ export interface Database {
           description?: string | null;
           color?: string | null;
           parent_id?: string | null;
+          sort_order?: number;
+          updated_at?: string;
         };
         Relationships: [];
       };
@@ -701,7 +708,8 @@ export interface Database {
       financial_forecasts: {
         Row: {
           id: string;
-          business_id: string;
+          business_id: string | null;
+          idea_id: string | null;
           created_by: string;
           title: string;
           period_months: number;
@@ -713,7 +721,8 @@ export interface Database {
         };
         Insert: {
           id?: string;
-          business_id: string;
+          business_id?: string | null;
+          idea_id?: string | null;
           created_by: string;
           title: string;
           period_months?: number;
@@ -1900,6 +1909,8 @@ export type Customer = Database["public"]["Tables"]["customers"]["Row"];
 export type Supplier = Database["public"]["Tables"]["suppliers"]["Row"];
 export type InventoryItem = Database["public"]["Tables"]["inventory_items"]["Row"];
 export type Transaction = Database["public"]["Tables"]["transactions"]["Row"];
+export type ExpenseCategory = Database["public"]["Tables"]["expense_categories"]["Row"];
+export type FinancialForecast = Database["public"]["Tables"]["financial_forecasts"]["Row"];
 export type Employee = Database["public"]["Tables"]["employees"]["Row"];
 export type SubscriptionPlan = Database["public"]["Tables"]["subscription_plans"]["Row"];
 export type Subscription = Database["public"]["Tables"]["subscriptions"]["Row"];

@@ -45,6 +45,7 @@ const transactionSchema = z.object({
   transaction_date: date,
   description: optText(300),
   reference: optText(100),
+  category_id: uuid.optional().or(z.literal("")).transform((v) => v || null),
 });
 
 export async function saveTransaction(fd: FormData): Promise<RecordResult> {
@@ -58,8 +59,9 @@ export async function saveTransaction(fd: FormData): Promise<RecordResult> {
   const { error } = id
     ? await supabase.from("transactions").update({ ...v, updated_at: new Date().toISOString() }).eq("id", id).eq("business_id", business_id)
     : await supabase.from("transactions").insert({ ...v, business_id, currency: "RWF", created_by: user.id });
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: /type from this business/i.test(error.message) ? "Choose a type from the list" : error.message };
   refresh(business_id);
+  revalidatePath("/dashboard/finance");
   return { ok: true, message: id ? "Transaction updated" : "Transaction added" };
 }
 
@@ -71,6 +73,7 @@ export async function deleteTransaction(id: string, businessId: string): Promise
   if (error) return { ok: false, error: error.message };
   if (!count) return { ok: false, error: "Transaction not found" };
   refresh(businessId);
+  revalidatePath("/dashboard/finance");
   return { ok: true, message: "Transaction deleted" };
 }
 

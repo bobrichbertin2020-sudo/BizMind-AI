@@ -45,10 +45,10 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     {
       name: "Transactions",
       columns: [
-        { header: "Date", kind: "date", width: 12 }, { header: "Type", width: 12 }, { header: "Amount (RWF)", kind: "money", width: 16 },
+        { header: "Date", kind: "date", width: 12 }, { header: "In / out", width: 12 }, { header: "Type", width: 20 }, { header: "Amount (RWF)", kind: "money", width: 16 },
         { header: "Description", width: 40 }, { header: "Reference", width: 20 },
       ],
-      rows: transactions.map((t) => [t.transaction_date, TYPE[t.type] ?? t.type, t.amount, t.description, t.reference]),
+      rows: transactions.map((t) => [t.transaction_date, TYPE[t.type] ?? t.type, t.category, t.amount, t.description, t.reference]),
     },
     {
       name: "Employees",

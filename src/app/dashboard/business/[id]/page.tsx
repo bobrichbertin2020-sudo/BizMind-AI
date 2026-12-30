@@ -10,7 +10,7 @@ import { Separator } from "@/components/ui/separator";
 import { formatDate, formatCurrency } from "@/lib/utils";
 import type { Business, Transaction } from "@/types/database";
 import { BusinessActions } from "@/components/business/business-actions";
-import { TransactionsPanel, type TransactionRow } from "@/components/business/transactions-panel";
+import { TransactionsPanel, type CategoryOption, type TransactionRow } from "@/components/business/transactions-panel";
 import { EmployeesPanel, type EmployeeRow } from "@/components/business/employees-panel";
 
 const STATUS_LABEL: Record<string, string> = { ACTIVE: "Active", INACTIVE: "Archived", PENDING: "Waiting for approval", SUSPENDED: "Suspended" };
@@ -49,14 +49,16 @@ export default async function BusinessDetailPage({ params, searchParams }: Props
   if (!bizData) notFound();
   const business = bizData as BusinessWithRelations;
 
-  const [transactionsResult, allAmounts, employeesResult] = await Promise.all([
-    supabase.from("transactions").select("id, amount, type, transaction_date, description, reference", { count: "exact" })
+  const [transactionsResult, allAmounts, employeesResult, categoriesResult] = await Promise.all([
+    supabase.from("transactions").select("id, amount, type, transaction_date, description, reference, category_id", { count: "exact" })
       .eq("business_id", id).order("transaction_date", { ascending: false }).order("created_at", { ascending: false }).limit(50),
     // Totals over every transaction, not just the ones shown
     supabase.from("transactions").select("amount, type").eq("business_id", id).limit(100000),
     supabase.from("employees").select("id, full_name, position, phone, email, salary, hire_date, is_active")
       .eq("business_id", id).order("is_active", { ascending: false }).order("full_name"),
+    supabase.from("expense_categories").select("id, name, applies_to").eq("business_id", id).order("sort_order").order("name"),
   ]);
+  const categories = (categoriesResult.data || []) as CategoryOption[];
 
   const transactions = (transactionsResult.data || []) as TransactionRow[];
   const transactionCount = transactionsResult.count ?? transactions.length;
@@ -219,10 +221,9 @@ export default async function BusinessDetailPage({ params, searchParams }: Props
               <CardHeader><CardTitle className="text-sm">Quick Actions</CardTitle></CardHeader>
               <CardContent className="space-y-2">
                 {[
-                  { href: `/dashboard/business/${id}/transactions/new`, label: "Record Transaction" },
-                  { href: `/dashboard/plans/new?businessId=${id}`, label: "Create Business Plan" },
-                  { href: `/dashboard/finance?businessId=${id}`, label: "Run Financial Forecast" },
-                  { href: `/dashboard/advisor?businessId=${id}`, label: "Ask AI Advisor" },
+                  { href: `/dashboard/finance?business=${id}`, label: "Money & Finance: profit, costs, forecast" },
+                  { href: `/dashboard/finance?business=${id}#forecast`, label: "Make a forecast" },
+                  { href: `/dashboard/chat?business=${id}`, label: "Ask BizMind for advice" },
                 ].map((action) => (
                   <Link key={action.href} href={action.href}>
                     <Button variant="outline" size="sm" className="w-full justify-start">
@@ -236,7 +237,7 @@ export default async function BusinessDetailPage({ params, searchParams }: Props
         </TabsContent>
 
         <TabsContent value="transactions" className="mt-4">
-          <TransactionsPanel businessId={id} rows={transactions} total={transactionCount} />
+          <TransactionsPanel businessId={id} rows={transactions} total={transactionCount} categories={categories} />
         </TabsContent>
 
         <TabsContent value="employees" className="mt-4">

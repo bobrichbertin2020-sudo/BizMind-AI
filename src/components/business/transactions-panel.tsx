@@ -14,15 +14,19 @@ import { formatCurrency, formatDate } from "@/lib/utils";
 
 export type TransactionRow = {
   id: string; type: "INCOME" | "EXPENSE" | "TRANSFER"; amount: number;
-  transaction_date: string; description: string | null; reference: string | null;
+  transaction_date: string; description: string | null; reference: string | null; category_id: string | null;
 };
+export type CategoryOption = { id: string; name: string; applies_to: "INCOME" | "EXPENSE" };
 
 const today = () => new Date().toISOString().slice(0, 10);
 
 /** Business → Transactions: money in and out, with add / edit / delete and an Excel download. */
-export function TransactionsPanel({ businessId, rows, total }: { businessId: string; rows: TransactionRow[]; total: number }) {
+export function TransactionsPanel({ businessId, rows, total, categories = [] }: {
+  businessId: string; rows: TransactionRow[]; total: number; categories?: CategoryOption[];
+}) {
   const [editing, setEditing] = useState<TransactionRow | "new" | null>(null);
   const t = editing && editing !== "new" ? editing : null;
+  const names = new Map(categories.map((c) => [c.id, c.name]));
 
   return (
     <Card>
@@ -46,7 +50,11 @@ export function TransactionsPanel({ businessId, rows, total }: { businessId: str
               <div key={r.id} className="flex items-center gap-2 py-2">
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium">{r.description || (r.type === "INCOME" ? "Money in" : "Money out")}</p>
-                  <p className="text-xs text-muted-foreground">{formatDate(r.transaction_date)}{r.reference ? ` · ${r.reference}` : ""}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {formatDate(r.transaction_date)}
+                    {r.category_id && names.has(r.category_id) ? ` · ${names.get(r.category_id)}` : ""}
+                    {r.reference ? ` · ${r.reference}` : ""}
+                  </p>
                 </div>
                 <span className={`shrink-0 text-sm font-semibold tabular-nums ${r.type === "INCOME" ? "text-green-600" : "text-red-600"}`}>
                   {r.type === "INCOME" ? "+" : "-"}{formatCurrency(Number(r.amount))}
@@ -86,14 +94,8 @@ export function TransactionsPanel({ businessId, rows, total }: { businessId: str
       >
         <input type="hidden" name="business_id" value={businessId} />
         <input type="hidden" name="id" value={t?.id ?? ""} />
+        <TypeAndCategory initialType={t?.type === "EXPENSE" ? "EXPENSE" : "INCOME"} initialCategory={t?.category_id ?? ""} categories={categories} />
         <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="tx-type">Type</Label>
-            <NativeSelect id="tx-type" name="type" defaultValue={t?.type === "EXPENSE" ? "EXPENSE" : "INCOME"} className="w-full">
-              <option value="INCOME">Money in (sale, income)</option>
-              <option value="EXPENSE">Money out (cost, expense)</option>
-            </NativeSelect>
-          </div>
           <div className="space-y-1.5">
             <Label htmlFor="tx-amount">Amount (RWF)</Label>
             <Input id="tx-amount" name="amount" inputMode="decimal" required placeholder="15000"
@@ -114,5 +116,33 @@ export function TransactionsPanel({ businessId, rows, total }: { businessId: str
         </div>
       </RecordDialog>
     </Card>
+  );
+}
+
+/** Money in / out, and a type list that follows it (Sales, Rent, ...). */
+function TypeAndCategory({ initialType, initialCategory, categories }: {
+  initialType: "INCOME" | "EXPENSE"; initialCategory: string; categories: CategoryOption[];
+}) {
+  const [type, setType] = useState(initialType);
+  const [category, setCategory] = useState(initialCategory);
+  const options = categories.filter((c) => c.applies_to === type);
+  return (
+    <div className="grid gap-4 sm:grid-cols-2">
+      <div className="space-y-1.5">
+        <Label htmlFor="tx-type">Money in or out</Label>
+        <NativeSelect id="tx-type" name="type" value={type} className="w-full"
+          onChange={(e) => { setType(e.target.value as "INCOME" | "EXPENSE"); setCategory(""); }}>
+          <option value="INCOME">Money in (sale, income)</option>
+          <option value="EXPENSE">Money out (cost, expense)</option>
+        </NativeSelect>
+      </div>
+      <div className="space-y-1.5">
+        <Label htmlFor="tx-category">Type (optional)</Label>
+        <NativeSelect id="tx-category" name="category_id" value={category} className="w-full" onChange={(e) => setCategory(e.target.value)}>
+          <option value="">No type</option>
+          {options.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </NativeSelect>
+      </div>
+    </div>
   );
 }

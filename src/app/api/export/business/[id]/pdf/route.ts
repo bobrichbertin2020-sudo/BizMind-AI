@@ -55,8 +55,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     const latest = transactions.slice(0, 30);
     pdf.subheading(transactions.length > latest.length ? `Latest ${latest.length} transactions (all of them are in the Excel download)` : "Transactions");
     pdf.table(
-      [{ header: "Date", width: 1 }, { header: "Type", width: 0.9 }, { header: "Description", width: 2.4 }, { header: "Amount", width: 1.2, align: "right" }],
-      latest.map((t) => [t.transaction_date, TYPE[t.type] ?? t.type, t.description || t.reference, rwf(t.amount)]),
+      [{ header: "Date", width: 1 }, { header: "In / out", width: 0.9 }, { header: "Type", width: 1.2 }, { header: "Description", width: 2 }, { header: "Amount", width: 1.2, align: "right" }],
+      latest.map((t) => [t.transaction_date, TYPE[t.type] ?? t.type, t.category ?? "", t.description || t.reference, rwf(t.amount)]),
     );
   } else {
     pdf.paragraph("No transactions recorded yet.", { muted: true });
