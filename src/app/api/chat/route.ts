@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
@@ -28,20 +29,43 @@ const bodySchema = z.object({
 
 const HISTORY_LIMIT = 40;
 
+/**
+ * Greetings, thanks and short replies ("ok", "yes", "murakoze") don't need a search of the
+ * research library, which costs about a second (an extra AI call). Real questions still get it.
+ */
+const SMALL_TALK = /^(hi|hello|hey|hallo|muraho|mwaramutse|mwiriwe|bite|amakuru|bonjour|bonsoir|salut|merci|thanks?|thank you|murakoze|ok(ay)?|yes|no|yego|oya|oui|non|sawa|good|great|nice|cool)\b[\s!.,?]*$/i;
+function needsResearch(message: string): boolean {
+  const m = message.trim();
+  if (SMALL_TALK.test(m)) return false;
+  return m.length >= 15 && m.split(/\s+/).length >= 3;
+}
+
 export async function POST(request: Request) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Please sign in again" }, { status: 401 });
 
-  const { data: profile } = await supabase.from("profiles").select("full_name, is_suspended, language").eq("id", user.id).single();
-  if (!profile || profile.is_suspended) return NextResponse.json({ error: "Account unavailable" }, { status: 403 });
-
   const parsed = bodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid request" }, { status: 400 });
   }
+  const { message, greeting } = parsed.data;
+  let { conversationId } = parsed.data;
+  let businessId = parsed.data.businessId ?? null;
+  let ideaId = parsed.data.ideaId ?? null;
+
+  // ---- step 1, all at once: profile, plan limit, AI settings, the conversation ----
+  // (these don't depend on each other; one after another they cost a second or more)
+  const [{ data: profile }, plan, config, existing] = await Promise.all([
+    supabase.from("profiles").select("full_name, is_suspended, language").eq("id", user.id).single(),
+    getPlanUsage(supabase),
+    getAiConfig(supabase, "advisor_system"),
+    conversationId
+      ? supabase.from("ai_conversations").select("id, business_id, idea_id").eq("id", conversationId).maybeSingle()
+      : null,
+  ]);
+  if (!profile || profile.is_suspended) return NextResponse.json({ error: "Account unavailable" }, { status: 403 });
   // ---- plan limit: AI messages per day (staff and unlimited plans pass) ----
-  const plan = await getPlanUsage(supabase);
   if (plan && atLimit(plan, "ai_messages_per_day")) {
     return NextResponse.json(
       { error: dailyMessageLimitText(plan), code: "plan_limit", limit: "ai_messages_per_day" },
@@ -49,13 +73,9 @@ export async function POST(request: Request) {
     );
   }
 
-  const { message, greeting } = parsed.data;
-  let { conversationId } = parsed.data;
-  let businessId = parsed.data.businessId ?? null;
-  let ideaId = parsed.data.ideaId ?? null;
-
-  // ---- conversation: create or load (RLS ensures it's the user's own) ----
-  if (!conversationId) {
+  // ---- conversation: create, or use the one loaded above (RLS ensures it's the user's own) ----
+  const isNew = !conversationId;
+  if (isNew) {
     const { data: conv, error } = await supabase.from("ai_conversations").insert({
       user_id: user.id,
       title: message.length > 60 ? `${message.slice(0, 57)}…` : message,
@@ -64,39 +84,46 @@ export async function POST(request: Request) {
     }).select("id").single();
     if (error || !conv) return NextResponse.json({ error: error?.message ?? "Couldn't start chat" }, { status: 500 });
     conversationId = conv.id;
-
-    if (greeting) {
-      await supabase.from("ai_messages").insert({
-        conversation_id: conversationId, role: "assistant", content: greeting, metadata: { kind: "greeting" },
-      });
-    }
   } else {
-    const { data: conv } = await supabase.from("ai_conversations")
-      .select("id, business_id, idea_id").eq("id", conversationId).maybeSingle();
+    const conv = existing?.data;
     if (!conv) return NextResponse.json({ error: "Conversation not found" }, { status: 404 });
     businessId = conv.business_id;
     ideaId = conv.idea_id;
   }
 
-  const { error: insertError } = await supabase.from("ai_messages").insert({
-    conversation_id: conversationId, role: "user", content: message,
-  });
-  if (insertError) return NextResponse.json({ error: insertError.message }, { status: 500 });
+  const convId: string = conversationId!;
 
-  // ---- build the prompt ----
-  const [{ data: history }, config, context] = await Promise.all([
-    supabase.from("ai_messages").select("role, content")
-      .eq("conversation_id", conversationId).order("created_at", { ascending: false }).limit(HISTORY_LIMIT),
-    getAiConfig(supabase, "advisor_system"),
-    buildUserContext(supabase, user.id, { businessId, ideaId }),
-  ]);
-
-  // Big analysis → advanced slot (OpenAI), simple question → standard slot (Gemini)
+  // Big analysis → advanced slot, simple question → standard slot
   const wanted = classifyChatMessage(message, { deep: parsed.data.deep ?? false });
-  const choice = await tierForUser(supabase, user.id, config, wanted.tier);
+  const userMessageId = randomUUID();
+  const now = Date.now();
 
-  // Approved research passages relevant to this question (empty when none)
-  const knowledge = await buildKnowledgeContext(supabase, config, message);
+  // ---- step 2, all at once: save the message, earlier messages, user context, advanced limit, research ----
+  const [savedGreeting, savedMessage, history, context, choice, knowledge] = await Promise.all([
+    isNew && greeting
+      ? supabase.from("ai_messages").insert({
+          // a moment earlier than the user's message, so the order stays right
+          conversation_id: convId, role: "assistant", content: greeting, metadata: { kind: "greeting" },
+          created_at: new Date(now - 1000).toISOString(),
+        })
+      : null,
+    supabase.from("ai_messages").insert({
+      id: userMessageId, conversation_id: convId, role: "user", content: message,
+      created_at: new Date(now).toISOString(),
+    }),
+    // A new chat has no earlier messages beyond the greeting
+    isNew
+      ? Promise.resolve({ data: greeting ? [{ role: "assistant", content: greeting, id: "greeting" }] : [] })
+      : supabase.from("ai_messages").select("id, role, content")
+          .eq("conversation_id", convId).order("created_at", { ascending: false }).limit(HISTORY_LIMIT),
+    buildUserContext(supabase, user.id, { businessId, ideaId }),
+    tierForUser(supabase, user.id, config, wanted.tier),
+    // Approved research passages relevant to this question (skipped for greetings and short replies)
+    needsResearch(message) ? buildKnowledgeContext(supabase, config, message) : Promise.resolve(""),
+  ]);
+  if (savedMessage.error) return NextResponse.json({ error: savedMessage.error.message }, { status: 500 });
+  if (savedGreeting?.error) console.error("[chat] greeting", savedGreeting.error.message);
+
   // Which language to answer in: detected from this message, else the conversation / Settings
   const template = config.promptContent ?? FALLBACK_ADVISOR_PROMPT;
   const hint = languageHint(message, profile.language);
@@ -109,14 +136,17 @@ export async function POST(request: Request) {
   if (!/\{\{\s*language_hint\s*\}\}/.test(template)) system += `\n\nLanguage for this reply:\n${hint}`;
   const messages: ChatMessage[] = [
     { role: "system", content: system },
-    ...((history ?? []).reverse()
+    ...[...(history.data ?? [])]
+      .filter((m) => m.id !== userMessageId)
+      .slice(0, HISTORY_LIMIT - 1)
+      .reverse()
       .filter((m) => m.role === "user" || m.role === "assistant")
-      .map((m) => ({ role: m.role as "user" | "assistant", content: m.content }))),
+      .map((m) => ({ role: m.role as "user" | "assistant", content: m.content })),
+    { role: "user", content: message },
   ];
 
   // ---- stream to the browser; always save the reply, even if the user leaves ----
   const encoder = new TextEncoder();
-  const convId = conversationId;
   const startedAt = Date.now();
 
   const stream = new ReadableStream<Uint8Array>({
