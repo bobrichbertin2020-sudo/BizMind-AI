@@ -225,6 +225,7 @@ export default async function BusinessDetailPage({ params, searchParams }: Props
                   { href: `/dashboard/finance?business=${id}#forecast`, label: "Make a forecast" },
                   { href: firstPlan ? `/dashboard/plans/${firstPlan}` : "/dashboard/plans", label: firstPlan ? "Business plan" : "Make a business plan" },
                   { href: `/dashboard/inventory?business=${id}`, label: "Inventory: stock in and out" },
+                  { href: `/dashboard/reports?business=${id}`, label: "Monthly report" },
                   { href: `/dashboard/chat?business=${id}`, label: "Ask BizMind for advice" },
                 ].map((action) => (
                   <Link key={action.href} href={action.href}>

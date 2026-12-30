@@ -730,6 +730,33 @@ export interface Database {
         };
         Relationships: [];
       };
+      business_reports: {
+        Row: {
+          id: string;
+          business_id: string;
+          month: string;
+          content: Json;
+          facts: Json;
+          language: "en" | "rw" | "fr";
+          model_version_id: string | null;
+          prompt_version_id: string | null;
+          created_by: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          business_id: string;
+          month: string;
+          content: Json;
+          facts?: Json;
+          language?: "en" | "rw" | "fr";
+          model_version_id?: string | null;
+          prompt_version_id?: string | null;
+          created_by?: string | null;
+        };
+        Update: never;
+        Relationships: [];
+      };
       business_plan_versions: {
         Row: {
           id: string;
@@ -2001,6 +2028,7 @@ export type Transaction = Database["public"]["Tables"]["transactions"]["Row"];
 export type ExpenseCategory = Database["public"]["Tables"]["expense_categories"]["Row"];
 export type BusinessPlan = Database["public"]["Tables"]["business_plans"]["Row"];
 export type BusinessPlanVersion = Database["public"]["Tables"]["business_plan_versions"]["Row"];
+export type BusinessReport = Database["public"]["Tables"]["business_reports"]["Row"];
 export type FinancialForecast = Database["public"]["Tables"]["financial_forecasts"]["Row"];
 export type Employee = Database["public"]["Tables"]["employees"]["Row"];
 export type SubscriptionPlan = Database["public"]["Tables"]["subscription_plans"]["Row"];

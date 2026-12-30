@@ -92,6 +92,13 @@ async function seed(userId) {
     { business_id: biz.id, name: "Paper bags for bread and pastries, large size with logo", unit: "piece", unit_cost: 50, selling_price: 0, quantity_in_stock: 0, reorder_point: 200, supplier_id: null, category: "Packaging" },
   ]);
   if (invErr) throw invErr;
+  const day = new Date().toISOString().slice(0, 10);
+  const { error: txErr } = await service.from("transactions").insert([
+    { business_id: biz.id, type: "INCOME", amount: 450000, transaction_date: day, description: "Bread sales at the bus park", created_by: userId, currency: "RWF" },
+    { business_id: biz.id, type: "EXPENSE", amount: 180000, transaction_date: day, description: "Flour and sugar", created_by: userId, currency: "RWF" },
+    { business_id: biz.id, type: "EXPENSE", amount: 120000, transaction_date: day, description: "Rent", created_by: userId, currency: "RWF" },
+  ]);
+  if (txErr) throw txErr;
   return { chat: conv.id, idea: idea.id, business: biz.id, plan };
 }
 
@@ -100,7 +107,7 @@ function routes(ids) {
   const user = ["/dashboard", "/dashboard/chat", `/dashboard/chat/${ids.chat}`, "/dashboard/ideas", `/dashboard/ideas/${ids.idea}`,
     "/dashboard/business", "/dashboard/business/new", "/dashboard/finance", "/dashboard/inventory", "/dashboard/market",
     "/dashboard/plans", `/dashboard/plans/${ids.plan}`, `/dashboard/plans/${ids.plan}/edit`, `/dashboard/plans/idea/${ids.idea}/edit`,
-    `/dashboard/business/${ids.business}`, `/dashboard/finance?business=${ids.business}`, `/dashboard/inventory?business=${ids.business}`, `/dashboard/inventory?idea=${ids.idea}`, "/dashboard/reports", "/dashboard/settings", "/dashboard/notifications", "/dashboard/subscription", "/dashboard/discover", "/dashboard/advisor", "/contact",
+    `/dashboard/business/${ids.business}`, `/dashboard/finance?business=${ids.business}`, `/dashboard/inventory?business=${ids.business}`, `/dashboard/inventory?idea=${ids.idea}`, `/dashboard/reports?business=${ids.business}`, `/dashboard/reports?idea=${ids.idea}`, "/dashboard/reports", "/dashboard/settings", "/dashboard/notifications", "/dashboard/subscription", "/dashboard/discover", "/dashboard/advisor", "/contact",
     "/onboarding"].map((p) => ({ path: p, as: "user" }));
   const admin = ["/admin", "/admin/ai", "/admin/ai?tab=prompts", "/admin/ai?tab=releases", "/admin/ai?tab=proposals", "/admin/users", "/admin/businesses",
     "/admin/billing", "/admin/billing?tab=payments", "/admin/billing?tab=providers", "/admin/research", "/admin/research?tab=insights", "/admin/reference", "/admin/notifications", "/admin/audit"].map((p) => ({ path: p, as: "admin" }));

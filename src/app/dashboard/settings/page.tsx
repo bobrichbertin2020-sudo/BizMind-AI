@@ -266,7 +266,8 @@ function SettingsContent() {
                 const lang = toUiLang(profile?.language);
                 const on = prefs[n.key] !== false;
                 const emailKey = `email_${n.key}` as const;
-                const emailOn = on && prefs[emailKey] !== false;
+                const emailDefault = "emailDefault" in n ? n.emailDefault : true;
+                const emailOn = on && (prefs[emailKey] === undefined ? emailDefault : prefs[emailKey] !== false);
                 return (
                   <div key={n.key} className="flex items-center justify-between gap-4 py-3">
                     <div className="min-w-0">

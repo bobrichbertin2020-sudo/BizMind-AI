@@ -16,6 +16,9 @@ export const NOTIFICATION_SETTINGS = [
     help: { en: "When BizMind finishes or updates the plan, report and other parts of an idea.", rw: "Iyo BizMind irangije cyangwa ivuguruye gahunda, raporo n'ibindi bice by'igitekerezo.", fr: "Quand BizMind termine ou met à jour le plan, le rapport et les autres parties d'une idée." } },
   { key: "stock", label: { en: "Low stock", rw: "Ibicuruzwa bigiye gushira", fr: "Stock faible" },
     help: { en: "When an item falls to its reorder level.", rw: "Iyo igicuruzwa kigeze ku rugero rwo kongera kugura.", fr: "Quand un article atteint son seuil de réapprovisionnement." } },
+  { key: "reports", label: { en: "Monthly business report", rw: "Raporo y'ukwezi y'ubucuruzi", fr: "Rapport mensuel de l'entreprise" },
+    help: { en: "On the 1st of each month, when last month's report is ready. Email is off unless you switch it on.", rw: "Ku itariki ya 1 ya buri kwezi, iyo raporo y'ukwezi gushize yateguwe. Email ntiyoherezwa keretse uyifunguye.", fr: "Le 1er de chaque mois, quand le rapport du mois dernier est prêt. L'e-mail est désactivé sauf si vous l'activez." },
+    emailDefault: false },
   { key: "chats", label: { en: "Chat deletion reminders", rw: "Kwibutsa gusiba ibiganiro", fr: "Rappels de suppression des discussions" },
     help: { en: "8 hours before an unsaved chat is deleted.", rw: "Amasaha 8 mbere y'uko ikiganiro kitabitswe gisibwa.", fr: "8 heures avant la suppression d'une discussion non enregistrée." } },
   { key: "news", label: { en: "News from BizMind", rw: "Amakuru ya BizMind", fr: "Nouvelles de BizMind" },
@@ -46,6 +49,17 @@ const SECTION: Record<string, Record<UiLang, string>> = {
 };
 
 type Template = (d: Data, l: UiLang) => RenderedNotification;
+
+const MONTHS: Record<UiLang, string[]> = {
+  en: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
+  rw: ["Mutarama", "Gashyantare", "Werurwe", "Mata", "Gicurasi", "Kamena", "Nyakanga", "Kanama", "Nzeri", "Ukwakira", "Ugushyingo", "Ukuboza"],
+  fr: ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"],
+};
+/** "2026-11" → "November 2026" */
+function monthName(ym: string, l: UiLang): string {
+  const m = /^(\d{4})-(\d{2})$/.exec(ym);
+  return m ? `${MONTHS[l][Number(m[2]) - 1] ?? m[2]} ${m[1]}` : ym;
+}
 
 const T: Record<string, Template> = {
   welcome: (_d, l) => ({
@@ -79,6 +93,20 @@ const T: Record<string, Template> = {
         en: `${qty} left in ${s(d.business)} (reorder at ${re}). Time to buy more.`,
         rw: `Hasigaye ${qty} muri ${s(d.business)} (kongera kugura ni kuri ${re}). Ni igihe cyo kongera kugura.`,
         fr: `Il reste ${qty} dans ${s(d.business)} (seuil : ${re}). Pensez à réapprovisionner.`,
+      }[l],
+    };
+  },
+  monthly_report: (d, l) => {
+    const biz = s(d.business), month = monthName(s(d.month), l);
+    const n = (v: unknown) => Math.round(Number(v) || 0).toLocaleString("en-US");
+    const profit = Number(d.profit) || 0;
+    return {
+      icon: "sparkles",
+      title: { en: `${month} report: ${biz}`, rw: `Raporo ya ${month}: ${biz}`, fr: `Rapport de ${month} : ${biz}` }[l],
+      body: {
+        en: `Money in ${n(d.income)} RWF, money out ${n(d.expenses)} RWF, ${profit >= 0 ? "profit" : "loss"} ${n(Math.abs(profit))} RWF. Open the report to see more.`,
+        rw: `Amafaranga yinjiye ${n(d.income)} RWF, ayasohotse ${n(d.expenses)} RWF, ${profit >= 0 ? "inyungu" : "igihombo"} ${n(Math.abs(profit))} RWF. Fungura raporo urebe byinshi.`,
+        fr: `Entrées ${n(d.income)} RWF, sorties ${n(d.expenses)} RWF, ${profit >= 0 ? "bénéfice" : "perte"} ${n(Math.abs(profit))} RWF. Ouvrez le rapport pour en savoir plus.`,
       }[l],
     };
   },
