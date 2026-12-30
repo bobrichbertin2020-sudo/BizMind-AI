@@ -34,7 +34,7 @@ const WORDS: Record<LangCode, string[]> = {
     "kugurisha", "kugura", "gute", "ese", "iki", "ibihe", "ibiki", "uko", "cyangwa", "kandi", "ariko", "nka",
     "ngo", "kuko", "rero", "yego", "oya", "cyane", "neza", "buri", "ubu", "none", "nawe", "njye", "wowe",
     "mumbwire", "mbwira", "mungire", "mungira", "inama", "amahirwe", "akazi", "ishuri", "imari", "ubuhinzi",
-    "inka", "ihene", "inkoko", "ibirayi", "ibishyimbo", "umujyi", "akarere", "umurenge", "frw", "ni", "na",
+    "inka", "ihene", "inkoko", "ibirayi", "ibishyimbo", "umujyi", "akarere", "umurenge", "ni", "na",
     "mu", "ku", "ko", "byo", "bya", "cya", "rya", "rwa", "twa", "wa", "ya", "za",
   ],
   fr: [
@@ -52,6 +52,9 @@ const WORDS: Record<LangCode, string[]> = {
     "hello", "hi", "thanks", "thank", "i", "i'm", "my", "you", "your", "the", "is", "are", "and", "but",
     "for", "with", "what", "how", "why", "which", "want", "need", "business", "money", "start", "sell", "buy",
     "can", "could", "would", "should", "please", "help", "idea", "this", "that", "do", "does", "have",
+    "a", "an", "of", "to", "in", "on", "at", "it", "from", "if", "will", "be", "much", "many", "make", "give",
+    "tell", "show", "plan", "forecast", "cost", "costs", "sales", "profit", "price", "rent", "month", "day",
+    "week", "year", "per", "each", "about", "good", "small", "where", "when", "who", "me", "we", "they", "or",
   ],
 };
 
@@ -71,7 +74,9 @@ export function detectLanguage(text: string): Detected {
   }
   // Accented letters → French; Kinyarwanda spelling patterns → Kinyarwanda (a light nudge only)
   if (/[éèêàçùâîôû]/.test(text.toLowerCase())) scores.fr += 1.5;
-  scores.rw += Math.min(2, (text.toLowerCase().match(RW_PATTERNS)?.length ?? 0) * 0.3);
+  // (the currency "RWF" / "FRW" is used in every language, so it doesn't count)
+  const rwLike = (text.toLowerCase().match(RW_PATTERNS) ?? []).filter((w) => w !== "rwf" && w !== "frw");
+  scores.rw += Math.min(2, rwLike.length * 0.3);
 
   const ranked = (Object.keys(scores) as LangCode[]).sort((a, b) => scores[b] - scores[a]);
   const [top, second] = ranked;
