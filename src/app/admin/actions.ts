@@ -708,3 +708,63 @@ export async function deleteSource(sourceId: string): Promise<ActionResult> {
     return fail(e);
   }
 }
+
+// ------------------------------------------------------------------
+// Research → Market facts: add, edit, delete (shown on Explore Markets)
+// ------------------------------------------------------------------
+const insightSchema = z.object({
+  title: z.string().trim().min(3, "Write a short title").max(200),
+  content: z.string().trim().min(10, "Write the fact (at least 10 letters)").max(2000),
+  insight_type: z.enum(["price", "demand", "regulation", "trend", "other"], { message: "Choose the kind of fact" }),
+  confidence: z.coerce.number().min(0).max(100).transform((n) => Math.round(n) / 100),
+});
+
+export async function saveInsight(fd: FormData): Promise<ActionResult> {
+  const { ctx, error } = await requireStaffAction("research.manage");
+  if (error) return error;
+  try {
+    const idRaw = str(fd, "insight_id");
+    const id = idRaw ? uuid.parse(idRaw) : null;
+    const v = insightSchema.parse({
+      title: str(fd, "title"), content: str(fd, "content"), insight_type: str(fd, "insight_type"), confidence: str(fd, "confidence") || "80",
+    });
+    const industry_id = str(fd, "industry_id") ? uuid.parse(str(fd, "industry_id")) : null;
+    const city_id = str(fd, "city_id") ? uuid.parse(str(fd, "city_id")) : null;
+    const source = str(fd, "source_id") ? uuid.parse(str(fd, "source_id")) : null;
+    const until = str(fd, "valid_until");
+    if (until && !/^\d{4}-\d{2}-\d{2}$/.test(until)) return { ok: false, error: "Choose a date" };
+    const valid_until = until ? new Date(`${until}T23:59:59Z`).toISOString() : null;
+    if (!id && !source) return { ok: false, error: "Choose the source of this fact" };
+
+    const row = { ...v, industry_id, city_id, valid_until, ...(source ? { source_ids: [source] } : {}) };
+    const { data, error: dbError } = id
+      ? await ctx.supabase.from("market_insights").update(row).eq("id", id).select("id").maybeSingle()
+      : await ctx.supabase.from("market_insights").insert({ ...row, country_code: "RW", source_ids: [source!], origin: "staff", created_by: ctx.user.id }).select("id").single();
+    if (dbError) return fail(dbError);
+    if (!data) return { ok: false, error: "Fact not found" };
+    await logAdminAction(ctx, id ? "research.insight.update" : "research.insight.create", "market_insight", data.id, { title: v.title });
+    revalidatePath("/admin/research");
+    revalidatePath("/dashboard/market");
+    return { ok: true, message: id ? "Fact updated" : "Fact added" };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function deleteInsight(insightId: string): Promise<ActionResult> {
+  const { ctx, error } = await requireStaffAction("research.manage");
+  if (error) return error;
+  try {
+    const id = uuid.parse(insightId);
+    const { data: row } = await ctx.supabase.from("market_insights").select("title").eq("id", id).maybeSingle();
+    if (!row) return { ok: false, error: "Fact not found" };
+    const { error: dbError } = await ctx.supabase.from("market_insights").delete().eq("id", id);
+    if (dbError) return fail(dbError);
+    await logAdminAction(ctx, "research.insight.delete", "market_insight", id, { title: row.title });
+    revalidatePath("/admin/research");
+    revalidatePath("/dashboard/market");
+    return { ok: true, message: "Fact deleted" };
+  } catch (e) {
+    return fail(e);
+  }
+}

@@ -95,7 +95,7 @@ function routes(ids) {
     `/dashboard/business/${ids.business}`, `/dashboard/finance?business=${ids.business}`, "/dashboard/reports", "/dashboard/settings", "/dashboard/notifications", "/dashboard/subscription", "/dashboard/discover", "/dashboard/advisor", "/contact",
     "/onboarding"].map((p) => ({ path: p, as: "user" }));
   const admin = ["/admin", "/admin/ai", "/admin/ai?tab=prompts", "/admin/ai?tab=releases", "/admin/ai?tab=proposals", "/admin/users", "/admin/businesses",
-    "/admin/billing", "/admin/billing?tab=payments", "/admin/billing?tab=providers", "/admin/research", "/admin/reference", "/admin/notifications", "/admin/audit"].map((p) => ({ path: p, as: "admin" }));
+    "/admin/billing", "/admin/billing?tab=payments", "/admin/billing?tab=providers", "/admin/research", "/admin/research?tab=insights", "/admin/reference", "/admin/notifications", "/admin/audit"].map((p) => ({ path: p, as: "admin" }));
   return [...pub, ...user, ...admin].filter((r) => !only || r.path.includes(only));
 }
 

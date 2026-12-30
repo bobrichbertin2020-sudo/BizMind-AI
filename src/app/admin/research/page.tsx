@@ -5,7 +5,7 @@ import {
   cancelResearchJob, createSource, expireInsight, queueResearchJob, reviewDocument, runResearchJobsNow, updateSource,
 } from "../actions";
 import { ActionForm, NativeSelect, SubmitButton } from "@/components/admin/action-form";
-import { DeleteSourceButton } from "@/components/admin/record-actions";
+import { DeleteInsightButton, DeleteSourceButton, InsightButton } from "@/components/admin/record-actions";
 import { EmptyRow, LinkTabs, PageHeader, Pager, StatusBadge } from "@/components/admin/ui";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -36,6 +36,9 @@ export default async function AdminResearchPage({ searchParams }: {
   let jobs: JobRow[] = [];
   let docs: DocRow[] = [];
   let insights: MarketInsight[] = [];
+  let industryOpts: { id: string; name: string }[] = [];
+  let cityOpts: { id: string; name: string }[] = [];
+  let sourceOpts: { id: string; name: string }[] = [];
   let total = 0;
   let loadError: string | null = null;
 
@@ -69,9 +72,17 @@ export default async function AdminResearchPage({ searchParams }: {
     total = count ?? 0;
     loadError = error?.message ?? null;
   } else {
-    const { data, count, error } = await supabase.from("market_insights").select("*", { count: "exact" })
-      .order("created_at", { ascending: false }).range(from, from + PAGE_SIZE - 1);
+    const [{ data, count, error }, ind, cit, src] = await Promise.all([
+      supabase.from("market_insights").select("*", { count: "exact" })
+        .order("created_at", { ascending: false }).range(from, from + PAGE_SIZE - 1),
+      supabase.from("industries").select("id, name").eq("is_active", true).order("name"),
+      supabase.from("cities").select("id, name").eq("country_code", "RW").eq("is_active", true).order("name"),
+      supabase.from("research_sources").select("id, name").order("name"),
+    ]);
     insights = (data ?? []) as MarketInsight[];
+    industryOpts = ind.data ?? [];
+    cityOpts = cit.data ?? [];
+    sourceOpts = src.data ?? [];
     total = count ?? 0;
     loadError = error?.message ?? null;
   }
@@ -276,10 +287,15 @@ export default async function AdminResearchPage({ searchParams }: {
       )}
 
       {tab === "insights" && (
+        <>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-muted-foreground">Facts here (not expired) show on Explore Markets, with their source.</p>
+          <InsightButton industries={industryOpts} cities={cityOpts} sources={sourceOpts} />
+        </div>
         <Card><CardContent className="p-0">
           <Table>
             <TableHeader><TableRow>
-              <TableHead>Insight</TableHead><TableHead>Type</TableHead><TableHead>Country</TableHead>
+              <TableHead>Insight</TableHead><TableHead>Type</TableHead><TableHead>Where</TableHead>
               <TableHead className="text-right">Confidence</TableHead><TableHead>Valid until</TableHead>
               <TableHead className="text-right" />
             </TableRow></TableHeader>
@@ -294,19 +310,30 @@ export default async function AdminResearchPage({ searchParams }: {
                       <p className="text-xs text-muted-foreground">{truncate(i.content, 140)}</p>
                     </TableCell>
                     <TableCell className="font-mono text-xs">{i.insight_type}</TableCell>
-                    <TableCell className="text-sm">{i.country_code}</TableCell>
+                    <TableCell className="text-sm">
+                      <p>{(i.industry_id && industryOpts.find((o) => o.id === i.industry_id)?.name) || "All industries"}</p>
+                      <p className="text-xs text-muted-foreground">{(i.city_id && cityOpts.find((o) => o.id === i.city_id)?.name) || "All of Rwanda"}</p>
+                    </TableCell>
                     <TableCell className="text-right tabular-nums">{Math.round(Number(i.confidence) * 100)}%</TableCell>
                     <TableCell className="text-sm whitespace-nowrap">
                       {i.valid_until ? formatDate(i.valid_until) : "No expiry"}
                       {expired && <StatusBadge status="INACTIVE" />}
                     </TableCell>
                     <TableCell className="text-right">
-                      {!expired && (
-                        <ActionForm action={expireInsight} confirm="Expire this insight now?">
-                          <input type="hidden" name="insight_id" value={i.id} />
-                          <SubmitButton size="sm" variant="outline" className="h-8 text-xs">Expire</SubmitButton>
-                        </ActionForm>
-                      )}
+                      <div className="flex items-center justify-end gap-1">
+                        {!expired && (
+                          <ActionForm action={expireInsight} confirm="Expire this insight now?">
+                            <input type="hidden" name="insight_id" value={i.id} />
+                            <SubmitButton size="sm" variant="outline" className="h-8 text-xs">Expire</SubmitButton>
+                          </ActionForm>
+                        )}
+                        <InsightButton industries={industryOpts} cities={cityOpts} sources={sourceOpts} insight={{
+                          id: i.id, title: i.title, content: i.content, insight_type: i.insight_type,
+                          confidence: Number(i.confidence), industry_id: i.industry_id, city_id: i.city_id,
+                          valid_until: i.valid_until, source_id: i.source_ids?.[0] ?? null,
+                        }} />
+                        <DeleteInsightButton id={i.id} title={i.title} />
+                      </div>
                     </TableCell>
                   </TableRow>
                 );
@@ -314,6 +341,7 @@ export default async function AdminResearchPage({ searchParams }: {
             </TableBody>
           </Table>
         </CardContent></Card>
+        </>
       )}
 
       {tab !== "sources" && (

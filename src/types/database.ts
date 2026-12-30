@@ -1410,6 +1410,9 @@ export interface Database {
           source_ids: string[];
           confidence: number;
           valid_until: string | null;
+          city_id: string | null;
+          origin: "ai" | "staff";
+          created_by: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -1424,12 +1427,19 @@ export interface Database {
           source_ids?: string[];
           confidence?: number;
           valid_until?: string | null;
+          city_id?: string | null;
+          origin?: "ai" | "staff";
+          created_by?: string | null;
           created_at?: string;
           updated_at?: string;
         };
         Update: {
           title?: string;
           content?: string;
+          insight_type?: string;
+          industry_id?: string | null;
+          city_id?: string | null;
+          source_ids?: string[];
           data_points?: Json;
           confidence?: number;
           valid_until?: string | null;
@@ -1835,6 +1845,15 @@ export interface Database {
       admin_delete_user: {
         Args: { p_user: string };
         Returns: string;
+      };
+      market_facts: {
+        Args: { p_country?: string; p_industry?: string | null; p_city?: string | null; p_type?: string | null; p_search?: string | null; p_general?: boolean; p_limit?: number };
+        Returns: {
+          id: string; insight_type: string; title: string; content: string; confidence: number; valid_until: string | null;
+          created_at: string; updated_at: string; origin: "ai" | "staff";
+          industry_id: string | null; industry_name: string | null; city_id: string | null; city_name: string | null;
+          sources: { name: string; url: string }[];
+        }[];
       };
       save_business_plan_version: {
         Args: { p_plan: string; p_content: Json; p_source?: "copy" | "user" | "restore" | "new"; p_note?: string | null; p_restored_from?: string | null };
