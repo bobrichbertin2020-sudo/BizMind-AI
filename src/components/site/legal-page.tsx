@@ -6,7 +6,7 @@ export type LegalSection = { title: string; body: (string | string[])[] };
 /** Layout for Privacy and Terms: title, date, sections (paragraphs and bullet lists), contact box. */
 export function LegalPage({ title, intro, sections }: { title: string; intro: string; sections: LegalSection[] }) {
   return (
-    <article className="container mx-auto max-w-3xl px-4 py-12 sm:py-16">
+    <article className="container mx-auto max-w-4xl px-4 pb-12 pt-4 sm:pb-16 sm:pt-6">
       <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">{title}</h1>
       <p className="mt-2 text-sm text-muted-foreground">Last updated: {SITE.legalUpdated}</p>
       <p className="mt-6 leading-relaxed">{intro}</p>

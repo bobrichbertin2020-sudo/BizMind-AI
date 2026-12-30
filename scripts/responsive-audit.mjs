@@ -82,10 +82,10 @@ async function seed(userId) {
 }
 
 function routes(ids) {
-  const pub = ["/", "/auth/login", "/auth/register", "/auth/forgot-password"].map((p) => ({ path: p, as: "guest" }));
+  const pub = ["/", "/auth/login", "/auth/register", "/auth/forgot-password", "/contact", "/privacy", "/terms"].map((p) => ({ path: p, as: "guest" }));
   const user = ["/dashboard", "/dashboard/chat", `/dashboard/chat/${ids.chat}`, "/dashboard/ideas", `/dashboard/ideas/${ids.idea}`,
     "/dashboard/business", "/dashboard/business/new", "/dashboard/finance", "/dashboard/inventory", "/dashboard/market",
-    "/dashboard/plans", "/dashboard/reports", "/dashboard/settings", "/dashboard/notifications", "/dashboard/subscription", "/dashboard/discover", "/dashboard/advisor",
+    "/dashboard/plans", "/dashboard/reports", "/dashboard/settings", "/dashboard/notifications", "/dashboard/subscription", "/dashboard/discover", "/dashboard/advisor", "/contact",
     "/onboarding"].map((p) => ({ path: p, as: "user" }));
   const admin = ["/admin", "/admin/ai", "/admin/ai?tab=prompts", "/admin/ai?tab=releases", "/admin/ai?tab=proposals", "/admin/users", "/admin/businesses",
     "/admin/billing", "/admin/billing?tab=payments", "/admin/billing?tab=providers", "/admin/research", "/admin/reference", "/admin/notifications", "/admin/audit"].map((p) => ({ path: p, as: "admin" }));

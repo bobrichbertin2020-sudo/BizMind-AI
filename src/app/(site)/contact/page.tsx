@@ -52,7 +52,7 @@ const CHANNELS = [
 
 export default function ContactPage() {
   return (
-    <div className="container mx-auto max-w-4xl px-4 py-12 sm:py-16">
+    <div className="container mx-auto max-w-4xl px-4 pb-12 pt-4 sm:pb-16 sm:pt-6">
       <div className="text-center">
         <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Contact us</h1>
         <p className="mx-auto mt-3 max-w-xl text-muted-foreground">

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ArrowLeft, Home } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { Logo } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
@@ -14,19 +15,35 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
       <nav className="sticky top-0 z-50 border-b bg-background/95 backdrop-blur">
         <div className="container mx-auto flex h-16 items-center justify-between px-4">
           <Link href="/" aria-label="BizMind AI home">
-            <Logo size={32} />
+            <Logo size={32} className="whitespace-nowrap" textClassName="text-lg sm:text-xl" />
           </Link>
-          {user ? (
-            <Link href="/dashboard"><Button size="sm">Go to dashboard</Button></Link>
-          ) : (
-            <div className="flex items-center gap-1 sm:gap-2">
-              <Link href="/auth/login"><Button variant="ghost" size="sm" className="px-2.5 sm:px-3">Sign in</Button></Link>
-              <Link href="/auth/register"><Button size="sm" className="px-3">Start free</Button></Link>
-            </div>
-          )}
+          <div className="flex items-center gap-0.5 sm:gap-2">
+            <Link href="/" aria-label="Home page">
+              <Button variant="ghost" size="sm" className="h-10 min-w-10 px-2 sm:px-3">
+                <Home className="h-4 w-4" /><span className="hidden sm:inline">Home</span>
+              </Button>
+            </Link>
+            {user ? (
+              <Link href="/dashboard"><Button size="sm" className="h-10 px-3">Dashboard</Button></Link>
+            ) : (
+              <>
+                <Link href="/auth/login"><Button variant="ghost" size="sm" className="h-10 px-2 sm:px-3">Sign in</Button></Link>
+                <Link href="/auth/register"><Button size="sm" className="h-10 px-3">Start free</Button></Link>
+              </>
+            )}
+          </div>
         </div>
       </nav>
-      <main className="flex-1">{children}</main>
+      <main className="flex-1">
+        <div className="container mx-auto max-w-4xl px-4 pt-4 sm:pt-6">
+          <Link href={user ? "/dashboard" : "/"}
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-md text-sm font-medium text-muted-foreground hover:text-foreground">
+            <ArrowLeft className="h-4 w-4" />
+            {user ? "Back to dashboard" : "Back to home"}
+          </Link>
+        </div>
+        {children}
+      </main>
       <SiteFooter />
     </div>
   );
