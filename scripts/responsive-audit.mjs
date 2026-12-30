@@ -84,6 +84,14 @@ async function seed(userId) {
     p_business: biz.id, p_title: "Bakery plan for 2027", p_source: "new",
     p_content: { executive_summary: "Bread and pastries near the Musanze bus park.", marketing: ["WhatsApp status", "Flyers at the bus park"], milestones: [{ when: "Month 1", what: "Open the shop" }] },
   });
+  // Stock for the inventory page (one low, one out of stock, one with a long name)
+  const { data: sup } = await service.from("suppliers").insert({ business_id: biz.id, name: "Kimironko wholesale flour and sugar suppliers", phone: "0788 000 000" }).select("id").single();
+  const { error: invErr } = await service.from("inventory_items").insert([
+    { business_id: biz.id, name: "Wheat flour", unit: "kg", unit_cost: 1100, selling_price: 0, quantity_in_stock: 120, reorder_point: 50, supplier_id: sup.id, category: "Ingredients" },
+    { business_id: biz.id, name: "Sugar", unit: "kg", unit_cost: 1500, selling_price: 0, quantity_in_stock: 8, reorder_point: 20, supplier_id: sup.id, category: null },
+    { business_id: biz.id, name: "Paper bags for bread and pastries, large size with logo", unit: "piece", unit_cost: 50, selling_price: 0, quantity_in_stock: 0, reorder_point: 200, supplier_id: null, category: "Packaging" },
+  ]);
+  if (invErr) throw invErr;
   return { chat: conv.id, idea: idea.id, business: biz.id, plan };
 }
 
@@ -92,7 +100,7 @@ function routes(ids) {
   const user = ["/dashboard", "/dashboard/chat", `/dashboard/chat/${ids.chat}`, "/dashboard/ideas", `/dashboard/ideas/${ids.idea}`,
     "/dashboard/business", "/dashboard/business/new", "/dashboard/finance", "/dashboard/inventory", "/dashboard/market",
     "/dashboard/plans", `/dashboard/plans/${ids.plan}`, `/dashboard/plans/${ids.plan}/edit`, `/dashboard/plans/idea/${ids.idea}/edit`,
-    `/dashboard/business/${ids.business}`, `/dashboard/finance?business=${ids.business}`, "/dashboard/reports", "/dashboard/settings", "/dashboard/notifications", "/dashboard/subscription", "/dashboard/discover", "/dashboard/advisor", "/contact",
+    `/dashboard/business/${ids.business}`, `/dashboard/finance?business=${ids.business}`, `/dashboard/inventory?business=${ids.business}`, `/dashboard/inventory?idea=${ids.idea}`, "/dashboard/reports", "/dashboard/settings", "/dashboard/notifications", "/dashboard/subscription", "/dashboard/discover", "/dashboard/advisor", "/contact",
     "/onboarding"].map((p) => ({ path: p, as: "user" }));
   const admin = ["/admin", "/admin/ai", "/admin/ai?tab=prompts", "/admin/ai?tab=releases", "/admin/ai?tab=proposals", "/admin/users", "/admin/businesses",
     "/admin/billing", "/admin/billing?tab=payments", "/admin/billing?tab=providers", "/admin/research", "/admin/research?tab=insights", "/admin/reference", "/admin/notifications", "/admin/audit"].map((p) => ({ path: p, as: "admin" }));

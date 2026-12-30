@@ -140,10 +140,12 @@ export async function startBusinessFromIdea(ideaId: string): Promise<IdeaActionR
 
   // The idea's plan goes with it (as the business's first plan). Not fatal if it has none yet.
   await supabase.rpc("copy_idea_plan_to_business", { p_idea: ideaId });
+  await supabase.rpc("copy_idea_inventory_to_business", { p_idea: ideaId });
 
   revalidatePath("/dashboard/ideas");
   revalidatePath("/dashboard/business");
   revalidatePath("/dashboard/plans");
+  revalidatePath("/dashboard/inventory");
   redirect(`/dashboard/business/${biz.id}?from=idea`);
 }
 

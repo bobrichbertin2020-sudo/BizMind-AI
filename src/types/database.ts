@@ -500,6 +500,9 @@ export interface Database {
           reorder_point: number;
           supplier_id: string | null;
           is_active: boolean;
+          category: string | null;
+          planned_quantity: number | null;
+          source_idea_id: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -507,6 +510,7 @@ export interface Database {
           id?: string;
           business_id: string;
           name: string;
+          category?: string | null;
           sku?: string | null;
           description?: string | null;
           unit?: string;
@@ -526,12 +530,31 @@ export interface Database {
           unit?: string;
           unit_cost?: number;
           selling_price?: number;
-          quantity_in_stock?: number;
           reorder_point?: number;
           supplier_id?: string | null;
           is_active?: boolean;
+          category?: string | null;
           updated_at?: string;
         };
+        Relationships: [];
+      };
+      stock_movements: {
+        Row: {
+          id: string;
+          business_id: string;
+          item_id: string;
+          kind: "start" | "in" | "out" | "count";
+          change: number;
+          quantity_after: number;
+          unit_cost: number | null;
+          note: string | null;
+          movement_date: string;
+          transaction_id: string | null;
+          created_by: string | null;
+          created_at: string;
+        };
+        Insert: never;
+        Update: never;
         Relationships: [];
       };
       expense_categories: {
@@ -1871,6 +1894,17 @@ export interface Database {
         Args: { p_idea: string };
         Returns: string | null;
       };
+      copy_idea_inventory_to_business: {
+        Args: { p_idea: string };
+        Returns: number;
+      };
+      record_stock_movement: {
+        Args: {
+          p_item: string; p_kind: "in" | "out" | "count"; p_quantity: number; p_unit_cost?: number | null;
+          p_note?: string | null; p_date?: string | null; p_record_money?: boolean;
+        };
+        Returns: { quantity_after: number; transaction_id: string | null };
+      };
       claim_notification_emails: {
         Args: { p_limit?: number };
         Returns: {
@@ -1962,6 +1996,7 @@ export type BusinessMember = Database["public"]["Tables"]["business_members"]["R
 export type Customer = Database["public"]["Tables"]["customers"]["Row"];
 export type Supplier = Database["public"]["Tables"]["suppliers"]["Row"];
 export type InventoryItem = Database["public"]["Tables"]["inventory_items"]["Row"];
+export type StockMovement = Database["public"]["Tables"]["stock_movements"]["Row"];
 export type Transaction = Database["public"]["Tables"]["transactions"]["Row"];
 export type ExpenseCategory = Database["public"]["Tables"]["expense_categories"]["Row"];
 export type BusinessPlan = Database["public"]["Tables"]["business_plans"]["Row"];
