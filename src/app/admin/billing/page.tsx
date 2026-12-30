@@ -10,6 +10,7 @@ import { callbackUrl, type ProviderRow } from "@/lib/payments/service";
 import { maskPhone } from "@/lib/payments/phone";
 import { ActionForm, NativeSelect, SubmitButton } from "@/components/admin/action-form";
 import { EmptyRow, LinkTabs, PageHeader, Pager, StatusBadge } from "@/components/admin/ui";
+import { DownloadButton } from "@/components/shared/download-button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -134,6 +135,7 @@ export default async function AdminBillingPage({ searchParams }: {
         description={canManage
           ? "Subscriptions, mobile-money payments, plan pricing (RWF) and payment-provider webhooks."
           : "Look up subscriptions and payments to help users (read-only)."}
+        actions={canManage ? <DownloadButton href="/api/export/admin/payments" label="Download payments (Excel)" /> : undefined}
       />
 
       <Card className={billingOn ? "border-brand-300 dark:border-brand-800" : "border-amber-300 bg-amber-50/60 dark:border-amber-800 dark:bg-amber-950/20"}>

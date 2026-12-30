@@ -1,6 +1,8 @@
 import { Search } from "lucide-react";
 import { requireStaffPage } from "@/lib/admin/auth";
-import { ALL_ROLES, can, roleLabel } from "@/lib/admin/permissions";
+import { ALL_ROLES, can, isStaffRole, roleLabel } from "@/lib/admin/permissions";
+import { DeleteUserButton } from "@/components/admin/record-actions";
+import { DownloadButton } from "@/components/shared/download-button";
 import { updateUserRole, setUserSuspended } from "../actions";
 import { ActionForm, NativeSelect, SubmitButton } from "@/components/admin/action-form";
 import { EmptyRow, PageHeader, Pager, StatusBadge } from "@/components/admin/ui";
@@ -59,6 +61,10 @@ export default async function AdminUsersPage({ searchParams }: {
     ) : (
       <Badge variant="outline" className="text-[11px]">Onboarding</Badge>
     );
+  const deleteControl = (u: Row) =>
+    u.id !== user.id && !isStaffRole(u.role) && u.email && (
+      <DeleteUserButton id={u.id} email={u.email} name={u.full_name} businessCount={u.business_count} />
+    );
   const suspendControl = (u: Row) =>
     u.id !== user.id && (
       <ActionForm
@@ -81,6 +87,7 @@ export default async function AdminUsersPage({ searchParams }: {
         description={canManage
           ? "Search accounts, assign staff roles and suspend abusive users."
           : "Look up accounts to help users (read-only for support agents)."}
+        actions={canManage ? <DownloadButton href="/api/export/admin/users" /> : undefined}
       />
 
       <form className="flex flex-wrap gap-2" action="/admin/users">
@@ -118,6 +125,7 @@ export default async function AdminUsersPage({ searchParams }: {
               <div className="flex flex-wrap items-center gap-2">
                 {roleControl(u)}
                 {canManage && suspendControl(u)}
+                {canManage && deleteControl(u)}
               </div>
             </CardContent>
           </Card>
@@ -163,7 +171,10 @@ export default async function AdminUsersPage({ searchParams }: {
                     </TableCell>
                     {canManage && (
                       <TableCell className="text-right">
-                        {suspendControl(u)}
+                        <div className="flex justify-end gap-2">
+                          {suspendControl(u)}
+                          {deleteControl(u)}
+                        </div>
                       </TableCell>
                     )}
                   </TableRow>

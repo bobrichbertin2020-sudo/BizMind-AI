@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import {
   AlertTriangle, ArrowLeft, CheckCircle2, Clock, History, Loader2, MapPin, MessageSquare,
   Store, TrendingUp, Users, Wallet, XCircle,
+  FileDown,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -74,6 +75,11 @@ export default async function IdeaDetailPage({ params, searchParams }: {
             {[idea.industry_name, idea.location].filter(Boolean).join(" · ") || "Business idea"} · saved {formatDate(idea.created_at)}
             <span className="ml-2 font-mono text-[11px] opacity-70" title="This idea's ID — all its data is stored under it">#{idea.id.slice(0, 8)}</span>
           </p>
+          <div className="mt-3">
+            <a href={`/api/export/ideas/${idea.id}/pdf`} download>
+              <Button type="button" variant="outline" size="sm"><FileDown className="h-4 w-4" /> Download PDF</Button>
+            </a>
+          </div>
         </div>
       </div>
 

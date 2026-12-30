@@ -5,6 +5,7 @@ import { can } from "@/lib/admin/permissions";
 import { setBusinessStatus } from "../actions";
 import { ActionForm, NativeSelect, SubmitButton } from "@/components/admin/action-form";
 import { EmptyRow, LinkTabs, PageHeader, Pager, StatusBadge } from "@/components/admin/ui";
+import { DownloadButton } from "@/components/shared/download-button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -77,6 +78,7 @@ export default async function AdminBusinessesPage({ searchParams }: {
       <PageHeader
         title="Businesses & Organizations"
         description="Every business and organization on the platform. Approve pending businesses or suspend ones that break the rules."
+        actions={canManage ? <DownloadButton href="/api/export/admin/businesses" /> : undefined}
       />
 
       <LinkTabs base="/admin/businesses" current={tab} tabs={[

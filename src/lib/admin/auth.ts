@@ -51,6 +51,12 @@ export async function requireStaffAction(
   return { ctx };
 }
 
+/** For API routes (downloads): the context, or null when not allowed. */
+export async function requireStaffRoute(permission: Permission): Promise<StaffContext | null> {
+  const ctx = await loadStaff();
+  return ctx && can(ctx.profile.role, permission) ? ctx : null;
+}
+
 export async function logAdminAction(
   ctx: StaffContext,
   actionType: string,

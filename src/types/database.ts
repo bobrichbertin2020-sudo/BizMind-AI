@@ -1804,6 +1804,10 @@ export interface Database {
         Args: Record<string, never>;
         Returns: { broadcast_id: string; read_count: number; email_count: number }[];
       };
+      admin_delete_user: {
+        Args: { p_user: string };
+        Returns: string;
+      };
       claim_notification_emails: {
         Args: { p_limit?: number };
         Returns: {

@@ -94,7 +94,7 @@ export default async function BusinessesPage() {
                       variant={biz.status === "ACTIVE" ? "success" : biz.status === "PENDING" ? "warning" : "secondary"}
                       className="text-xs shrink-0"
                     >
-                      {biz.status}
+                      {({ ACTIVE: "Active", INACTIVE: "Archived", PENDING: "Waiting for approval", SUSPENDED: "Suspended" } as Record<string, string>)[biz.status] ?? biz.status}
                     </Badge>
                   </div>
                 </CardHeader>

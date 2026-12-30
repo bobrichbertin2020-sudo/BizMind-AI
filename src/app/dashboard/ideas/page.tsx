@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Lightbulb, MapPin, MessageSquarePlus, Rocket, Wallet } from "lucide-react";
+import { FileSpreadsheet, Lightbulb, MapPin, MessageSquarePlus, Rocket, Wallet } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -33,9 +33,16 @@ export default async function IdeasPage({ searchParams }: { searchParams: Promis
             Business ideas you saved from your chats. When you start one, it becomes a business you can manage here.
           </p>
         </div>
-        <Link href="/dashboard/chat">
-          <Button><MessageSquarePlus className="h-4 w-4" /> Find a new idea</Button>
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          {ideas.length > 0 && (
+            <a href="/api/export/ideas/xlsx" download>
+              <Button type="button" variant="outline"><FileSpreadsheet className="h-4 w-4" /> Excel</Button>
+            </a>
+          )}
+          <Link href="/dashboard/chat">
+            <Button><MessageSquarePlus className="h-4 w-4" /> Find a new idea</Button>
+          </Link>
+        </div>
       </div>
 
       <div className="flex gap-2 text-sm -my-2">

@@ -1,6 +1,7 @@
 import { Search } from "lucide-react";
 import { requireStaffPage } from "@/lib/admin/auth";
 import { EmptyRow, LinkTabs, PageHeader, Pager } from "@/components/admin/ui";
+import { DownloadButton } from "@/components/shared/download-button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -57,7 +58,8 @@ export default async function AdminAuditPage({ searchParams }: {
 
   return (
     <div className="space-y-6 max-w-7xl">
-      <PageHeader title="Audit Log" description="Who changed what, and when. Entries can't be edited or deleted from the app." />
+      <PageHeader title="Audit Log" description="Who changed what, and when. Entries can't be edited or deleted from the app."
+        actions={<DownloadButton href="/api/export/admin/audit" />} />
 
       <LinkTabs base="/admin/audit" current={tab} tabs={[
         { id: "admin", label: "Staff actions" },

@@ -3,6 +3,7 @@ import {
   createCity, createIndustry, saveCountrySetting, setCityActive, setCountryActive, setIndustryActive,
 } from "../actions";
 import { ActionForm, NativeSelect, SubmitButton } from "@/components/admin/action-form";
+import { EditCityButton, EditIndustryButton } from "@/components/admin/record-actions";
 import { EmptyRow, LinkTabs, PageHeader, StatusBadge } from "@/components/admin/ui";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -126,7 +127,10 @@ export default async function AdminReferencePage({ searchParams }: { searchParam
                     <TableCell className="font-mono text-xs">{c.country_code}</TableCell>
                     <TableCell><StatusBadge status={c.is_active ? "ACTIVE" : "INACTIVE"} /></TableCell>
                     <TableCell className="text-right">
-                      <Toggle action={setCityActive} idName="city_id" id={c.id} active={c.is_active} />
+                      <div className="flex items-center justify-end gap-1">
+                        <EditCityButton id={c.id} name={c.name} district={c.district} />
+                        <Toggle action={setCityActive} idName="city_id" id={c.id} active={c.is_active} />
+                      </div>
                     </TableCell>
                   </TableRow>
                 ))}
@@ -176,7 +180,10 @@ export default async function AdminReferencePage({ searchParams }: { searchParam
                     <TableCell className="font-mono text-xs">{i.country_code ?? "All"}</TableCell>
                     <TableCell><StatusBadge status={i.is_active ? "ACTIVE" : "INACTIVE"} /></TableCell>
                     <TableCell className="text-right">
-                      <Toggle action={setIndustryActive} idName="industry_id" id={i.id} active={i.is_active} />
+                      <div className="flex items-center justify-end gap-1">
+                        <EditIndustryButton id={i.id} name={i.name} icon={i.icon} description={i.description} />
+                        <Toggle action={setIndustryActive} idName="industry_id" id={i.id} active={i.is_active} />
+                      </div>
                     </TableCell>
                   </TableRow>
                 ))}

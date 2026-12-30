@@ -5,6 +5,7 @@ import {
   cancelResearchJob, createSource, expireInsight, queueResearchJob, reviewDocument, runResearchJobsNow, updateSource,
 } from "../actions";
 import { ActionForm, NativeSelect, SubmitButton } from "@/components/admin/action-form";
+import { DeleteSourceButton } from "@/components/admin/record-actions";
 import { EmptyRow, LinkTabs, PageHeader, Pager, StatusBadge } from "@/components/admin/ui";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -150,6 +151,7 @@ export default async function AdminResearchPage({ searchParams }: {
                       </ActionForm>
                     </TableCell>
                     <TableCell className="text-right">
+                      <div className="flex items-center justify-end gap-1">
                       <ActionForm action={queueResearchJob} className="flex items-center justify-end gap-1">
                         <input type="hidden" name="source_id" value={s.id} />
                         <NativeSelect name="job_type" className="h-8 text-xs" disabled={s.status !== "ACTIVE"}>
@@ -158,6 +160,8 @@ export default async function AdminResearchPage({ searchParams }: {
                         </NativeSelect>
                         <SubmitButton size="sm" className="h-8 px-2 text-xs" disabled={s.status !== "ACTIVE"}>Queue</SubmitButton>
                       </ActionForm>
+                      <DeleteSourceButton id={s.id} name={s.name} />
+                      </div>
                     </TableCell>
                   </TableRow>
                 ))}

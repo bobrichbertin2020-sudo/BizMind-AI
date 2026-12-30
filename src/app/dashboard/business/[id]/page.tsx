@@ -8,7 +8,12 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Separator } from "@/components/ui/separator";
 import { formatDate, formatCurrency } from "@/lib/utils";
-import type { Business, Transaction, Employee } from "@/types/database";
+import type { Business, Transaction } from "@/types/database";
+import { BusinessActions } from "@/components/business/business-actions";
+import { TransactionsPanel, type TransactionRow } from "@/components/business/transactions-panel";
+import { EmployeesPanel, type EmployeeRow } from "@/components/business/employees-panel";
+
+const STATUS_LABEL: Record<string, string> = { ACTIVE: "Active", INACTIVE: "Archived", PENDING: "Waiting for approval", SUSPENDED: "Suspended" };
 
 interface Props {
   params: Promise<{ id: string }>;
@@ -44,16 +49,23 @@ export default async function BusinessDetailPage({ params, searchParams }: Props
   if (!bizData) notFound();
   const business = bizData as BusinessWithRelations;
 
-  const [transactionsResult, employeesResult] = await Promise.all([
-    supabase.from("transactions").select("amount, type, transaction_date, description").eq("business_id", id).order("transaction_date", { ascending: false }).limit(10),
-    supabase.from("employees").select("id, full_name, position, is_active").eq("business_id", id).eq("is_active", true),
+  const [transactionsResult, allAmounts, employeesResult] = await Promise.all([
+    supabase.from("transactions").select("id, amount, type, transaction_date, description, reference", { count: "exact" })
+      .eq("business_id", id).order("transaction_date", { ascending: false }).order("created_at", { ascending: false }).limit(50),
+    // Totals over every transaction, not just the ones shown
+    supabase.from("transactions").select("amount, type").eq("business_id", id).limit(100000),
+    supabase.from("employees").select("id, full_name, position, phone, email, salary, hire_date, is_active")
+      .eq("business_id", id).order("is_active", { ascending: false }).order("full_name"),
   ]);
 
-  const transactions = (transactionsResult.data || []) as Pick<Transaction, "amount" | "type" | "transaction_date" | "description">[];
-  const employees = (employeesResult.data || []) as Pick<Employee, "id" | "full_name" | "position" | "is_active">[];
+  const transactions = (transactionsResult.data || []) as TransactionRow[];
+  const transactionCount = transactionsResult.count ?? transactions.length;
+  const employees = (employeesResult.data || []) as EmployeeRow[];
+  const activeEmployees = employees.filter((e) => e.is_active).length;
+  const amounts = (allAmounts.data || []) as Pick<Transaction, "amount" | "type">[];
 
-  const totalIncome = transactions.filter(t => t.type === "INCOME").reduce((s, t) => s + Number(t.amount), 0);
-  const totalExpenses = transactions.filter(t => t.type === "EXPENSE").reduce((s, t) => s + Number(t.amount), 0);
+  const totalIncome = amounts.filter(t => t.type === "INCOME").reduce((s, t) => s + Number(t.amount), 0);
+  const totalExpenses = amounts.filter(t => t.type === "EXPENSE").reduce((s, t) => s + Number(t.amount), 0);
 
   return (
     <div className="max-w-4xl space-y-6">
@@ -79,8 +91,11 @@ export default async function BusinessDetailPage({ params, searchParams }: Props
               variant={business.status === "ACTIVE" ? "success" : "secondary"}
               className="ml-auto"
             >
-              {business.status}
+              {STATUS_LABEL[business.status] ?? business.status}
             </Badge>
+          </div>
+          <div className="mt-3">
+            <BusinessActions id={id} name={business.name} status={business.status} isOwner={business.owner_id === user.id} />
           </div>
         </div>
         <div className="flex gap-2">
@@ -102,9 +117,8 @@ export default async function BusinessDetailPage({ params, searchParams }: Props
       {fromIdea && (
         <Card className="border-green-300 bg-green-50/60 dark:bg-green-950/20">
           <CardContent className="p-4 text-sm">
-            🎉 <strong>Congratulations on starting {business.name}!</strong> Record your first sales and expenses in{" "}
-            <Link href="/dashboard/finance" className="underline">Money &amp; Finance</Link>, add stock in{" "}
-            <Link href="/dashboard/inventory" className="underline">Inventory</Link>, and press <strong>Ask BizMind</strong>{" "}
+            🎉 <strong>Congratulations on starting {business.name}!</strong> Record your first sales and expenses in the{" "}
+            <strong>Transactions</strong> tab below, add your team in <strong>Employees</strong>, and press <strong>Ask BizMind</strong>{" "}
             any time for advice based on your numbers.
           </CardContent>
         </Card>
@@ -135,7 +149,7 @@ export default async function BusinessDetailPage({ params, searchParams }: Props
         <Card>
           <CardContent className="p-4">
             <p className="text-xs text-muted-foreground">Employees</p>
-            <p className="text-lg font-bold">{employees.length}</p>
+            <p className="text-lg font-bold">{activeEmployees}</p>
           </CardContent>
         </Card>
       </div>
@@ -222,63 +236,11 @@ export default async function BusinessDetailPage({ params, searchParams }: Props
         </TabsContent>
 
         <TabsContent value="transactions" className="mt-4">
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between">
-              <CardTitle className="text-sm">Recent Transactions</CardTitle>
-              <Link href={`/dashboard/business/${id}/transactions/new`}>
-                <Button size="sm">Add Transaction</Button>
-              </Link>
-            </CardHeader>
-            <CardContent>
-              {transactions.length === 0 ? (
-                <p className="text-sm text-muted-foreground text-center py-8">No transactions recorded yet.</p>
-              ) : (
-                <div className="space-y-2">
-                  {transactions.map((t, i) => (
-                    <div key={i} className="flex items-center justify-between py-2 border-b last:border-0">
-                      <div>
-                        <p className="text-sm font-medium">{t.description || t.type.toLowerCase()}</p>
-                        <p className="text-xs text-muted-foreground">{formatDate(t.transaction_date)}</p>
-                      </div>
-                      <span className={`text-sm font-semibold ${t.type === "INCOME" ? "text-green-600" : "text-red-600"}`}>
-                        {t.type === "INCOME" ? "+" : "-"}{formatCurrency(Number(t.amount))}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
+          <TransactionsPanel businessId={id} rows={transactions} total={transactionCount} />
         </TabsContent>
 
         <TabsContent value="employees" className="mt-4">
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between">
-              <CardTitle className="text-sm">Team Members</CardTitle>
-              <Link href={`/dashboard/business/${id}/employees/new`}>
-                <Button size="sm">Add Employee</Button>
-              </Link>
-            </CardHeader>
-            <CardContent>
-              {employees.length === 0 ? (
-                <p className="text-sm text-muted-foreground text-center py-8">No employees added yet.</p>
-              ) : (
-                <div className="space-y-2">
-                  {employees.map((emp) => (
-                    <div key={emp.id} className="flex items-center gap-3 py-2 border-b last:border-0">
-                      <div className="w-8 h-8 bg-brand-100 rounded-full flex items-center justify-center text-xs font-semibold text-brand-700">
-                        {emp.full_name.slice(0, 2).toUpperCase()}
-                      </div>
-                      <div>
-                        <p className="text-sm font-medium">{emp.full_name}</p>
-                        <p className="text-xs text-muted-foreground">{emp.position || "Staff"}</p>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
+          <EmployeesPanel businessId={id} rows={employees} />
         </TabsContent>
       </Tabs>
     </div>

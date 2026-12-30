@@ -630,3 +630,81 @@ export async function saveCountrySetting(fd: FormData): Promise<ActionResult> {
     return fail(e);
   }
 }
+
+// ------------------------------------------------------------------
+// EDIT / DELETE RECORDS (migration 036)
+// ------------------------------------------------------------------
+
+/** Deletes a user account and its data. Refused for staff, yourself, and users with payment records. */
+export async function deleteUser(userId: string, confirmEmail: string): Promise<ActionResult> {
+  const { ctx, error } = await requireStaffAction("users.manage");
+  if (error) return error;
+  try {
+    const id = uuid.parse(userId);
+    const { data: list } = await ctx.supabase.rpc("admin_list_users", { p_search: confirmEmail.trim(), p_role: null, p_limit: 5, p_offset: 0 });
+    const match = (list ?? []).find((u: { id: string; email: string | null }) => u.id === id);
+    if (!match || match.email?.toLowerCase() !== confirmEmail.trim().toLowerCase()) {
+      return { ok: false, error: "The email you typed doesn't match this user" };
+    }
+    // The database function checks the rules, deletes, and writes the audit entry
+    const { data: email, error: dbError } = await ctx.supabase.rpc("admin_delete_user", { p_user: id });
+    if (dbError) return fail(dbError);
+    revalidatePath("/admin/users");
+    revalidatePath("/admin");
+    return { ok: true, message: email ? `Account ${email} deleted` : "Account deleted" };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function updateCity(fd: FormData): Promise<ActionResult> {
+  const { ctx, error } = await requireStaffAction("reference.manage");
+  if (error) return error;
+  try {
+    const id = uuid.parse(str(fd, "city_id"));
+    const name = z.string().trim().min(2, "City name is required").max(100).parse(str(fd, "name"));
+    const district = optStr(fd, "district");
+    const { error: dbError } = await ctx.supabase.from("cities").update({ name, district }).eq("id", id);
+    if (dbError) return fail(dbError);
+    await logAdminAction(ctx, "city.update", "city", id, { name, district });
+    revalidatePath("/admin/reference");
+    return { ok: true, message: "City updated" };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function updateIndustry(fd: FormData): Promise<ActionResult> {
+  const { ctx, error } = await requireStaffAction("reference.manage");
+  if (error) return error;
+  try {
+    const id = uuid.parse(str(fd, "industry_id"));
+    const name = z.string().trim().min(2, "Industry name is required").max(100).parse(str(fd, "name"));
+    const update = { name, description: optStr(fd, "description"), icon: optStr(fd, "icon") };
+    const { error: dbError } = await ctx.supabase.from("industries").update(update).eq("id", id);
+    if (dbError) return fail(dbError);
+    await logAdminAction(ctx, "industry.update", "industry", id, update);
+    revalidatePath("/admin/reference");
+    return { ok: true, message: "Industry updated" };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** Deletes a research source. Documents already collected from it are kept (unlinked). */
+export async function deleteSource(sourceId: string): Promise<ActionResult> {
+  const { ctx, error } = await requireStaffAction("research.manage");
+  if (error) return error;
+  try {
+    const id = uuid.parse(sourceId);
+    const { data: src } = await ctx.supabase.from("research_sources").select("name").eq("id", id).maybeSingle();
+    if (!src) return { ok: false, error: "Source not found" };
+    const { error: dbError } = await ctx.supabase.from("research_sources").delete().eq("id", id);
+    if (dbError) return fail(dbError);
+    await logAdminAction(ctx, "research.source.delete", "research_source", id, { name: src.name });
+    revalidatePath("/admin/research");
+    return { ok: true, message: "Source deleted" };
+  } catch (e) {
+    return fail(e);
+  }
+}
