@@ -415,12 +415,6 @@ export function ChatView(props: Props) {
             )}
           </form>
         )}
-        <p className="mt-2 text-center text-[11px] text-muted-foreground">
-          BizMind can make mistakes. Check important numbers before you spend money.
-          {!savedIdeaId && !businessId && !ideaId && (
-            <> Chats you don&apos;t save as an idea are deleted 48 hours after the last message.</>
-          )}
-        </p>
       </div>
 
       {conversationId && (
